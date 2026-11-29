@@ -709,3 +709,56 @@
 }
 
 .ob-invite-wa:hover { background: rgba(37, 211, 102, 0.26); }
+
+/* ── Faturas: editar/excluir na aba do usuário ─────────────────────────── */
+.invoice-delete-btn { color: #dc2626; }
+.invoice-delete-btn:hover { color: #b91c1c; }
+
+.success-banner {
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+  font-size: 0.85rem;
+}
+
+.invoice-edit-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.invoice-delete-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.invoice-delete-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.invoice-delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border: none;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.invoice-delete-confirm:hover:not(:disabled) { background: #b91c1c; }
+.invoice-delete-confirm:disabled { opacity: 0.55; cursor: not-allowed; }

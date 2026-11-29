@@ -5,11 +5,12 @@ import {
   CreditCard, FileText, Clock, Calendar, AlertTriangle, CheckCircle,
   RefreshCw, Plus, XCircle, Timer, Zap, Edit2, ClipboardList, Activity,
   ExternalLink, MapPin, Share2, UserPlus, Users, Layers, MessageCircle,
-  LogIn
+  LogIn, Trash2, X
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { maskPhone, onlyDigits, phoneToNational, phoneToWhatsApp } from '../../lib/maskPhone';
+import { formatDateBR } from '../../lib/dateFormat';
 import { ONBOARDING_STEPS, labelForValue } from '../../lib/onboardingQuestions';
 import { buildServiceLookup, groupPlatformsByCategory } from '../../lib/onboardingPlatforms';
 import EventLog from './EventLog';
@@ -30,6 +31,30 @@ const STATUS_OPTIONS = [
   { value: 'pending', label: 'Pendente' },
   { value: 'suspended', label: 'Suspenso' },
 ];
+
+/* Enum `payment_status` do banco — a fatura usa ESTE, não o de assinatura. */
+const INVOICE_STATUS_OPTIONS = [
+  { value: 'pending', label: 'Pendente' },
+  { value: 'paid', label: 'Pago' },
+  { value: 'failed', label: 'Falhou' },
+  { value: 'refunded', label: 'Reembolsado' },
+  { value: 'cancelled', label: 'Cancelada' },
+];
+
+function toDateInput(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+}
+
+function toDateTimeLocal(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  // datetime-local espera hora LOCAL; sem o ajuste o horário salvo aparece
+  // deslocado pelo fuso do navegador.
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 
 /* As abas da ficha. O `id` de cada uma vira o parâmetro `?tab=` da URL —
    assim o operador sempre sabe onde está e pode mandar o link já na aba
@@ -91,6 +116,15 @@ function UserDetail() {
   const [editingCard, setEditingCard] = useState(null);
   const [savingCard, setSavingCard] = useState(false);
   const [iopayCards, setIopayCards] = useState({});
+
+  /* Aba de faturas: edição inline via modal + exclusão com confirmação. */
+  const [editingInvoice, setEditingInvoice] = useState(null);
+  const [invoiceForm, setInvoiceForm] = useState({});
+  const [savingInvoice, setSavingInvoice] = useState(false);
+  const [deletingInvoice, setDeletingInvoice] = useState(null);
+  const [deleteInvoiceConfirm, setDeleteInvoiceConfirm] = useState('');
+  const [invoiceError, setInvoiceError] = useState('');
+  const [invoiceNotice, setInvoiceNotice] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -460,6 +494,99 @@ function UserDetail() {
     return labels[status] || status;
   };
 
+  const openEditInvoice = (inv) => {
+    setInvoiceNotice('');
+    setInvoiceError('');
+    setEditingInvoice(inv);
+    setInvoiceForm({
+      due_date: toDateInput(inv.due_date),
+      amount: Number(inv.amount || 0),
+      status: inv.status || 'pending',
+      paid_at: toDateTimeLocal(inv.paid_at),
+      payment_method: inv.payment_method || '',
+      gateway_transaction_id: inv.gateway_transaction_id || '',
+    });
+  };
+
+  const handleSaveInvoice = async (e) => {
+    e.preventDefault();
+    if (!editingInvoice) return;
+
+    const amount = Number(invoiceForm.amount);
+    if (!invoiceForm.due_date) {
+      setInvoiceError('Informe a data de vencimento.');
+      return;
+    }
+    if (!(amount > 0)) {
+      setInvoiceError('Informe um valor maior que zero.');
+      return;
+    }
+
+    const status = invoiceForm.status || 'pending';
+    const paidAt = status === 'paid'
+      ? (invoiceForm.paid_at ? new Date(invoiceForm.paid_at).toISOString() : new Date().toISOString())
+      : null;
+
+    const payload = {
+      due_date: invoiceForm.due_date,
+      amount,
+      status,
+      paid_at: paidAt,
+      payment_method: invoiceForm.payment_method?.trim() || null,
+      gateway_transaction_id: invoiceForm.gateway_transaction_id?.trim() || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    setSavingInvoice(true);
+    setInvoiceError('');
+    try {
+      const { error: updErr } = await supabase
+        .from('invoices')
+        .update(payload)
+        .eq('id', editingInvoice.id);
+      if (updErr) throw updErr;
+
+      setInvoices(prev => prev.map(inv => inv.id === editingInvoice.id ? { ...inv, ...payload } : inv));
+      setEditingInvoice(null);
+      setInvoiceNotice('Fatura atualizada.');
+      setTimeout(() => setInvoiceNotice(''), 4000);
+    } catch (err) {
+      setInvoiceError(err.message || 'Não foi possível salvar a fatura.');
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
+
+  const handleDeleteInvoice = async () => {
+    if (!deletingInvoice) return;
+    if (deleteInvoiceConfirm.trim().toUpperCase() !== 'EXCLUIR') {
+      setInvoiceError('Digite EXCLUIR para confirmar a exclusão.');
+      return;
+    }
+
+    setSavingInvoice(true);
+    setInvoiceError('');
+    try {
+      const { data, error: rpcError } = await supabase.rpc('admin_delete_invoice', {
+        p_invoice_id: deletingInvoice.id,
+      });
+      if (rpcError) throw rpcError;
+
+      setInvoices(prev => prev.filter(inv => inv.id !== deletingInvoice.id));
+      setDeletingInvoice(null);
+      setDeleteInvoiceConfirm('');
+      const ciclos = Number(data?.billing_cycles_unlinked || 0);
+      setInvoiceNotice(
+        `Fatura excluída.${ciclos ? ` ${ciclos} ciclo(s) de cobrança desvinculado(s).` : ''}`
+      );
+      setTimeout(() => setInvoiceNotice(''), 4000);
+    } catch (err) {
+      setInvoiceError(err.message || 'Não foi possível excluir a fatura.');
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="loading-state">
@@ -675,6 +802,7 @@ function UserDetail() {
 
       {activeTab === 'invoices' && (
         <div className="admin-card">
+          {invoiceNotice && <div className="success-banner">{invoiceNotice}</div>}
           {invoices.length === 0 ? (
             <div className="empty-table"><p>Nenhuma fatura encontrada.</p></div>
           ) : (
@@ -685,15 +813,32 @@ function UserDetail() {
                   <th>Valor</th>
                   <th>Status</th>
                   <th>Pago em</th>
+                  <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {invoices.map(inv => (
                   <tr key={inv.id}>
-                    <td data-label="Vencimento">{new Date(inv.due_date).toLocaleDateString('pt-BR')}</td>
+                    <td data-label="Vencimento">{formatDateBR(inv.due_date)}</td>
                     <td data-label="Valor">R$ {Number(inv.amount || 0).toFixed(2)}</td>
                     <td data-label="Status"><span className={`status-badge ${inv.status}`}>{statusBadge(inv.status)}</span></td>
                     <td data-label="Pago em">{inv.paid_at ? new Date(inv.paid_at).toLocaleString('pt-BR') : '—'}</td>
+                    <td className="ad-actions">
+                      <button
+                        className="action-btn"
+                        title="Editar fatura"
+                        onClick={() => openEditInvoice(inv)}
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        className="action-btn invoice-delete-btn"
+                        title="Excluir fatura"
+                        onClick={() => { setInvoiceError(''); setDeleteInvoiceConfirm(''); setDeletingInvoice(inv); }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1122,6 +1267,159 @@ function UserDetail() {
               <p>Clique em "Crons" para carregar os dados.</p>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── Editar fatura ───────────────────────────────────────────────── */}
+      {editingInvoice && (
+        <div className="modal-overlay" onClick={() => { if (!savingInvoice) setEditingInvoice(null); }}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-invoice-title"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="edit-invoice-title">
+                <FileText size={18} /> Editar fatura #{editingInvoice.id.slice(0, 8).toUpperCase()}
+              </h3>
+              <button className="modal-close" aria-label="Fechar" onClick={() => setEditingInvoice(null)} disabled={savingInvoice}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveInvoice}>
+              <div className="modal-body">
+                {invoiceError && <div className="error-banner">{invoiceError}</div>}
+                <div className="form-group">
+                  <label>Vencimento</label>
+                  <input
+                    type="date"
+                    value={invoiceForm.due_date || ''}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, due_date: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Valor (R$)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={invoiceForm.amount ?? ''}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, amount: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Status</label>
+                  <select
+                    value={invoiceForm.status || 'pending'}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, status: e.target.value }))}
+                  >
+                    {INVOICE_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Pago em (deixe em branco para usar a data atual quando status = Pago)</label>
+                  <input
+                    type="datetime-local"
+                    value={invoiceForm.paid_at || ''}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, paid_at: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Método de pagamento</label>
+                  <input
+                    type="text"
+                    value={invoiceForm.payment_method || ''}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, payment_method: e.target.value }))}
+                    placeholder="pix, card..."
+                  />
+                </div>
+                <div className="form-group">
+                  <label>ID da transação no gateway</label>
+                  <input
+                    type="text"
+                    value={invoiceForm.gateway_transaction_id || ''}
+                    onChange={e => setInvoiceForm(prev => ({ ...prev, gateway_transaction_id: e.target.value }))}
+                  />
+                </div>
+                <p className="invoice-edit-hint">
+                  Status diferente de “Pago” limpa a data de pagamento. O histórico de pagamentos
+                  e a carteira do dono não são recalculados por aqui.
+                </p>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-outline" onClick={() => setEditingInvoice(null)} disabled={savingInvoice}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingInvoice}>
+                  {savingInvoice ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+                  Salvar fatura
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Excluir fatura ──────────────────────────────────────────────── */}
+      {deletingInvoice && (
+        <div className="modal-overlay" onClick={() => { if (!savingInvoice) setDeletingInvoice(null); }}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-invoice-title"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="delete-invoice-title">
+                <AlertTriangle size={18} /> Excluir fatura #{deletingInvoice.id.slice(0, 8).toUpperCase()}?
+              </h3>
+              <button className="modal-close" aria-label="Fechar" onClick={() => setDeletingInvoice(null)} disabled={savingInvoice}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="invoice-delete-lead">
+                Vencimento {formatDateBR(deletingInvoice.due_date)} ·{' '}
+                R$ {Number(deletingInvoice.amount || 0).toFixed(2)} · {statusBadge(deletingInvoice.status)}.
+              </p>
+              <ul className="invoice-delete-list">
+                <li>A fatura será apagada permanentemente.</li>
+                <li>Ciclos de cobrança ligados a ela ficam sem fatura (o histórico do ciclo continua).</li>
+                <li>Pagamentos já feitos não são apagados.</li>
+              </ul>
+              {invoiceError && <div className="error-banner">{invoiceError}</div>}
+              <div className="form-group">
+                <label>Digite <strong>EXCLUIR</strong> para confirmar</label>
+                <input
+                  type="text"
+                  value={deleteInvoiceConfirm}
+                  onChange={e => setDeleteInvoiceConfirm(e.target.value)}
+                  placeholder="EXCLUIR"
+                  autoFocus
+                  disabled={savingInvoice}
+                />
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setDeletingInvoice(null)} disabled={savingInvoice}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn invoice-delete-confirm"
+                onClick={handleDeleteInvoice}
+                disabled={savingInvoice || deleteInvoiceConfirm.trim().toUpperCase() !== 'EXCLUIR'}
+              >
+                {savingInvoice ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
+                Excluir fatura
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
