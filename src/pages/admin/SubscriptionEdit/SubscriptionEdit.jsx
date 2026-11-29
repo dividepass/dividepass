@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Loader2, Save, AlertTriangle, ArrowRightLeft, Users } from 'lucide-react';
+import { ChevronLeft, Loader2, Save, AlertTriangle, ArrowRightLeft, Users, Trash2, X } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { cycleLabel, cycleMonths, cycleTotalFromMonthly, round2 } from '../../../lib/subscriptionCycles';
 import './SubscriptionEdit.css';
@@ -197,6 +197,9 @@ export default function SubscriptionEdit() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const [groups, setGroups] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
@@ -631,6 +634,42 @@ export default function SubscriptionEdit() {
     }
   };
 
+  /**
+   * Exclusão administrativa. A RPC faz tudo numa transação só: libera
+   * perfil/credencial, apaga a assinatura e remove o vínculo de membro (salvo
+   * se ainda existir outra assinatura ativa do mesmo usuário no mesmo grupo).
+   * Pagamentos/faturas ficam no histórico com subscription_id = null.
+   */
+  const handleDeleteSubscription = async () => {
+    if (!sub?.id) return;
+    if (deleteConfirm.trim().toUpperCase() !== 'EXCLUIR') {
+      setError('Digite EXCLUIR para confirmar a exclusão.');
+      return;
+    }
+
+    setDeleting(true);
+    setError('');
+    setSuccess('');
+    try {
+      const { data, error: rpcError } = await supabase.rpc('admin_delete_subscription', {
+        p_subscription_id: sub.id,
+      });
+      if (rpcError) throw rpcError;
+
+      setShowDeleteModal(false);
+      setSuccess(
+        data?.member_removed === false
+          ? 'Assinatura excluída. O usuário permanece no grupo por outra assinatura ativa.'
+          : 'Assinatura excluída e membro removido do grupo.'
+      );
+      setTimeout(() => navigate('/admin/subscriptions'), 1500);
+    } catch (err) {
+      setError('Erro ao excluir: ' + (err.message || String(err)));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const toInputDate = (d) => d ? new Date(d).toISOString().split('T')[0] : '';
 
   if (loading) return (
@@ -905,12 +944,101 @@ export default function SubscriptionEdit() {
           )}
 
         <div className="sub-edit-actions">
+          <button
+            type="button"
+            className="sub-delete-trigger"
+            onClick={() => { setDeleteConfirm(''); setError(''); setShowDeleteModal(true); }}
+          >
+            <Trash2 size={15} /> Excluir assinatura
+          </button>
           <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>Cancelar</button>
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? <><Loader2 size={16} className="spin" /> Salvando...</> : <><Save size={16} /> {isTransfer ? 'Transferir assinatura' : 'Salvar Alterações'}</>}
           </button>
         </div>
       </form>
+
+      {showDeleteModal && (
+        <div
+          className="sub-delete-overlay"
+          onClick={() => { if (!deleting) setShowDeleteModal(false); }}
+        >
+          <div
+            className="sub-delete-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-sub-title"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="sub-delete-head">
+              <div className="sub-delete-icon"><Trash2 size={20} /></div>
+              <div className="sub-delete-headings">
+                <h3 id="delete-sub-title">Excluir assinatura?</h3>
+                <p>
+                  Assinatura de <strong>{sub.user?.name || 'usuário'}</strong> no grupo{' '}
+                  <strong>{sub.group?.name || '—'}</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="sub-delete-close"
+                aria-label="Fechar"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="sub-delete-body">
+              <ul>
+                <li>A assinatura será apagada permanentemente.</li>
+                <li>O usuário será removido do grupo e perderá o acesso às credenciais.</li>
+                <li>Perfil e credencial atribuídos a ele voltam para o grupo.</li>
+                <li>Pagamentos e faturas antigas ficam no histórico.</li>
+              </ul>
+              <p className="sub-delete-warn">
+                <AlertTriangle size={14} />
+                Se houver recorrência ativa no IOPay/Mercado Pago, cancele-a no gateway também.
+              </p>
+              {error && <div className="error-banner">{error}</div>}
+              <label className="sub-delete-label" htmlFor="delete-sub-confirm">
+                Digite <strong>EXCLUIR</strong> para confirmar
+              </label>
+              <input
+                id="delete-sub-confirm"
+                className="sub-delete-input"
+                type="text"
+                value={deleteConfirm}
+                onChange={e => setDeleteConfirm(e.target.value)}
+                placeholder="EXCLUIR"
+                autoFocus
+                disabled={deleting}
+              />
+            </div>
+
+            <div className="sub-delete-foot">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="sub-delete-confirm"
+                onClick={handleDeleteSubscription}
+                disabled={deleting || deleteConfirm.trim().toUpperCase() !== 'EXCLUIR'}
+              >
+                {deleting ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
+                Excluir assinatura
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
