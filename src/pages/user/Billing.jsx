@@ -570,12 +570,12 @@ function Billing() {
                       <td>{formatDate(inv.due_date)}</td>
                       <td>{formatCurrency(inv.amount)}</td>
                       <td>
-                        <span className={`status-badge ${getStatusClass(pay.status)}`}>
-                          {getStatusLabel(pay.status)}
+                        <span className={`status-badge ${getStatusClass(inv.status)}`}>
+                          {getStatusLabel(inv.status)}
                         </span>
                       </td>
                       <td>
-                        <button className="btn btn-primary btn-sm pay-btn" onClick={() => setSelectedInvoice(pay)}>
+                        <button className="btn btn-primary btn-sm pay-btn" onClick={() => setSelectedInvoice(inv)}>
                           <Receipt size={16} /> Detalhes
                         </button>
                       </td>
@@ -780,14 +780,14 @@ function Billing() {
             </div>
             <div className="invoice-modal-body">
               <div className="invoice-modal-group">
-                {selectedInvoice.service?.icon && (
-                  <span className="invoice-modal-icon" style={{ backgroundColor: selectedInvoice.service.color || '#4F46E5' }}>
-                    {selectedInvoice.service.icon}
+                {selectedInvoice.group?.service?.icon && (
+                  <span className="invoice-modal-icon" style={{ backgroundColor: selectedInvoice.group.service.color || '#4F46E5' }}>
+                    {selectedInvoice.group.service.icon}
                   </span>
                 )}
                 <div>
                   <strong>{selectedInvoice.group?.name || 'Grupo'}</strong>
-                  <span>{selectedInvoice.service?.name || selectedInvoice.service?.full_name || 'Serviço'}</span>
+                  <span>{selectedInvoice.group?.service?.name || selectedInvoice.group?.service?.full_name || 'Serviço'}</span>
                 </div>
               </div>
               <div className="invoice-modal-row">
