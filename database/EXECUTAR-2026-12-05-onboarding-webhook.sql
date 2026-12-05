@@ -68,7 +68,7 @@ BEGIN
         headers := jsonb_build_object('Content-Type', 'application/json'),
         body := jsonb_build_object(
             'event', 'onboarding.completed',
-            'event_id', 'onboarding_completed:' || NEW.id,
+            'event_id', 'onboarding_completed:' || NEW.id::text,
             'occurred_at', NEW.onboarding_completed_at::text,
             'user', jsonb_build_object(
                 'id', NEW.id::text,
