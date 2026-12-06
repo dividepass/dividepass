@@ -88,13 +88,16 @@ export default function ActiveGroupsCard({ items = [], onOpen, onRenew }) {
                 {renewal && <span className="home-active-renewal">Renovação: {renewal}</span>}
               </div>
 
-              <div className="home-active-actions">
+              <div className={`home-active-actions ${reminder ? 'is-compact' : ''}`}>
                 <button
                   type="button"
                   className="home-active-cta"
                   onClick={() => onOpen?.(item)}
                 >
-                  <KeyRound size={16} /> Ver minhas credenciais
+                  <KeyRound size={16} />
+                  {/* Com o botão Renovar na mesma linha, o texto longo
+                      quebrava em duas linhas. Compacta para "Credenciais". */}
+                  {reminder ? 'Credenciais' : 'Ver minhas credenciais'}
                 </button>
                 {reminder && (
                   <button

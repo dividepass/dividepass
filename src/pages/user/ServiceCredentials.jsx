@@ -5,13 +5,11 @@ import {
   EyeOff,
   Copy,
   Check,
-  ChevronLeft,
   ChevronRight,
   Shield,
   AlertTriangle,
   Calendar,
   RotateCcw,
-  ScrollText,
   Loader2,
   ExternalLink,
   Settings,
@@ -20,7 +18,10 @@ import {
   CreditCard,
   RefreshCw,
   Phone,
-  X
+  X,
+  ArrowRight,
+  MapPin,
+  Info
 } from 'lucide-react';
 import { useAppDataContext } from '../../contexts/AppDataContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -34,6 +35,7 @@ import {
   subscriptionRenewalDate,
 } from '../../lib/subscriptionAccess';
 import { formatDateBR } from '../../lib/dateFormat';
+import { countRules } from '../../lib/groupRuleTypes';
 import GroupChat from '../../components/GroupChat';
 import GroupRules from '../../components/GroupRules';
 import ContactAdminModal from '../../components/ContactAdminModal';
@@ -54,6 +56,25 @@ function contatoDoDono(contato) {
   return digitos ? `tel:+${digitos}` : '#';
 }
 
+/**
+ * Cor do título do serviço com contraste garantido.
+ *
+ * A cor do serviço é a do logo (Netflix #000000, Disney #032337) e some no
+ * fundo escuro. Usa a própria cor só quando ela é clara o bastante; senão cai
+ * no texto do tema (branco no escuro, escuro no claro).
+ */
+function corDoTitulo(cor) {
+  const hex = String(cor || '').replace('#', '').trim();
+  if (hex.length !== 6) return 'var(--text-main)';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return 'var(--text-main)';
+  // Luminância relativa aproximada (percepção humana).
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum < 0.5 ? 'var(--text-main)' : cor;
+}
+
 function ServiceCredentials() {
   const { serviceId } = useParams();
   const navigate = useNavigate();
@@ -63,6 +84,8 @@ function ServiceCredentials() {
   const { streamingServices, getActiveServices, isSubscribedToService } = useAppDataContext();
 
   const [showCredentials, setShowCredentials] = useState(false);
+  /* Aba da seção de regras/observações (só existe depois do acesso). */
+  const [abaInfo, setAbaInfo] = useState('regras');
   const [showChat, setShowChat] = useState(false);
   // O dono pode desligar o chat do grupo. A coluna `chat_enabled` ainda pode
   // nao existir no banco (migration) — nesse caso o chat continua liberado.
@@ -362,10 +385,6 @@ function ServiceCredentials() {
     // cliente em 02/11/2026).
     return (
       <div className="fade-in credentials-page">
-        <button onClick={() => navigate(-1)} className="back-btn">
-          <ChevronLeft size={18} />
-          Voltar
-        </button>
         <div className="access-denied">
           <RefreshCw size={48} />
           <h2>Não foi possível verificar</h2>
@@ -402,10 +421,6 @@ function ServiceCredentials() {
 
     return (
       <div className="fade-in credentials-page">
-        <button onClick={() => navigate(-1)} className="back-btn">
-          <ChevronLeft size={18} />
-          Voltar
-        </button>
         <div className="access-denied">
           <AlertTriangle size={48} />
           <h2>Acesso Negado</h2>
@@ -437,10 +452,6 @@ function ServiceCredentials() {
   if (allGroupsForService.length > 1 && !groupId) {
     return (
       <div className="fade-in credentials-page">
-        <button onClick={() => navigate(-1)} className="back-btn">
-          <ChevronLeft size={18} />
-          Voltar
-        </button>
         <div className="page-header">
           <h1>Credenciais {service.name}</h1>
           <p>Você possui {allGroupsForService.length} grupos ativos. Selecione um para ver as credenciais.</p>
@@ -476,10 +487,6 @@ function ServiceCredentials() {
     if (allGroupsForService.length > 0 && !groupId) {
       return (
         <div className="fade-in credentials-page">
-          <button onClick={() => navigate(-1)} className="back-btn">
-            <ChevronLeft size={18} />
-            Voltar
-          </button>
           <div className="page-header">
             <h1>Credenciais {service.name}</h1>
             <p>Selecione o grupo para ver as credenciais.</p>
@@ -512,10 +519,6 @@ function ServiceCredentials() {
 
     return (
       <div className="fade-in credentials-page">
-        <button onClick={() => navigate(-1)} className="back-btn">
-          <ChevronLeft size={18} />
-          Voltar
-        </button>
         <div className="access-denied">
           <AlertTriangle size={48} />
           <h2>Acesso Negado</h2>
@@ -563,16 +566,26 @@ function ServiceCredentials() {
   // mesmo com o espelho atrasado. (Caso Maysa, 28/11/2026.)
   const acessoLiberado = verifiedAccess === true && !accessBlocked;
 
+  // Vaga da pessoa no grupo (posição na lista de membros) e quantidade de
+  // regrinhas — o cabeçalho e a aba "Regras" mostram os dois.
+  const vaga = (group.members || []).findIndex((m) => m.user_id === user?.id) + 1;
+  const regrasQtd = countRules(group.rules);
+
   return (
     <div key={serviceId} className="fade-in credentials-page">
-      <button onClick={() => navigate(-1)} className="back-btn">
-        <ChevronLeft size={18} />
-        Voltar
-      </button>
 
-      <div className="page-header">
+      <div className="page-header dp-cred-head">
         <h1>Credenciais {service.name}</h1>
-        <p>Dados de acesso do seu grupo {group.name}.</p>
+        <div className="dp-cred-sub">
+          <span>
+            Grupo {group.name}
+            {vaga ? ` • Vaga ${String(vaga).padStart(2, '0')}` : ''}
+          </span>
+          <span className={`dp-cred-status is-${renewalState}`}>
+            <span className="dp-cred-status-dot" />
+            {renewalLabel}
+          </span>
+        </div>
       </div>
 
       {paymentStatus && paymentStatus !== 'active' && !acessoLiberado && !verifyingAccess && (
@@ -610,46 +623,10 @@ function ServiceCredentials() {
               )}
             </div>
             <div>
-              <h2 style={{ color: service.color }}>{service.full_name}</h2>
-              <div className="credential-subtitle">
-                {service.description && (
-                  <span className="credential-description">{service.description}</span>
-                )}
-                {service.official_url && (
-                  <a
-                    href={service.official_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="credential-site-link"
-                  >
-                    <ExternalLink size={13} />
-                    Site oficial
-                  </a>
-                )}
-              </div>
-              {hasProfiles && (
-                <span className="profile-badge">
-                  {myProfile ? `Seu perfil: ${myProfile.profile_name}` : 'Perfil não atribuído'}
-                </span>
-              )}
+              <h2 style={{ color: corDoTitulo(service.color) }}>{service.full_name}</h2>
             </div>
           </div>
           <div className="credential-header-actions">
-            <button
-              className="btn btn-primary access-credentials-btn"
-              onClick={() => {
-                // Assinatura vencida ou cancelada: o clique não revela nada —
-                // abre o aviso e força a regularização.
-                if (accessBlocked) {
-                  setShowBlockedModal(true);
-                  return;
-                }
-                setShowCredentials(!showCredentials);
-              }}
-            >
-              <Shield size={18} />
-              {showCredentials ? 'Ocultar Credenciais' : 'Acessar Credenciais'}
-            </button>
             {chatEnabled && (
               <button
                 className={`btn btn-outline chat-toggle-btn ${showChat ? 'active' : ''}`}
@@ -659,18 +636,38 @@ function ServiceCredentials() {
                 Chat do Grupo
               </button>
             )}
+            <Link
+              to={`/dashboard/subscription/${activeService.id}`}
+              className="btn btn-outline chat-toggle-btn"
+            >
+              <Settings size={18} />
+              Gerenciar
+            </Link>
           </div>
         </div>
 
         <div className="credential-body">
-          {!showChat && group.rules && (
-            <div className="credential-rules-highlight">
-              <div className="rules-highlight-header">
-                <ScrollText size={20} />
-                <strong>Regras do Grupo</strong>
-              </div>
-              <GroupRules rules={group.rules} />
-            </div>
+          {/* O botão de acesso vem PRIMEIRO: no celular ele precisa caber na
+              primeira dobra. As regras ficam uma única vez, nas abas do fim
+              da página (antes elas apareciam aqui e de novo lá embaixo). */}
+          {!showChat && !showCredentials && (
+            <button
+              type="button"
+              className="dp-cred-access-btn"
+              onClick={() => {
+                // Assinatura vencida ou cancelada: o clique não revela nada —
+                // abre o aviso e força a regularização.
+                if (accessBlocked) {
+                  setShowBlockedModal(true);
+                  return;
+                }
+                setShowCredentials(true);
+              }}
+            >
+              <Shield size={18} />
+              Acessar credenciais
+              <ArrowRight size={16} />
+            </button>
           )}
 
           {showCredentials && (
@@ -704,6 +701,24 @@ function ServiceCredentials() {
                     </h3>
                     {renderCredentialFields(mainCredential, 'main', showPasswords, togglePassword, copiedField, handleCopy)}
                   </div>
+
+                  {group.email_code_enabled && (
+                <EmailCodeSearch
+                  groupId={activeService?.group?.id}
+                  serviceId={service?.id || null}
+                  serviceName={service?.name || ''}
+                  footer={(
+                    <button
+                      type="button"
+                      className="dp-cred-code-ask"
+                      onClick={() => setShowContactModal(true)}
+                    >
+                      Não recebeu? Pedir código ao dono
+                      <ArrowRight size={13} />
+                    </button>
+                  )}
+                />
+              )}
 
                   {hasProfiles && (
                     <div className="cred-section" style={{ marginTop: '1.25rem' }}>
@@ -756,36 +771,7 @@ function ServiceCredentials() {
                 groupId={activeService?.group?.id}
                 serviceName={service?.name || ''}
               />
-              {group.email_code_enabled && (
-                <EmailCodeSearch
-                  groupId={activeService?.group?.id}
-                  serviceId={service?.id || null}
-                  serviceName={service?.name || ''}
-                  footer={(
-                    <p className="email-delay-warning">
-                      <span className="dp-only-wide">
-                        Os e-mails podem sofrer delay caso os servidores estejam com instabilidade. Se o código não chegar, contate o administrador do grupo ou a DividePass.
-                      </span>
-                      <span className="dp-only-narrow">
-                        O e-mail pode demorar um pouco.
-                      </span>
-                      {' '}
-                      <button
-                        type="button"
-                        className="contact-admin-link"
-                        onClick={() => setShowContactModal(true)}
-                      >
-                        <span className="dp-only-wide">
-                          Contatar administrador do grupo ou com a DividePass
-                        </span>
-                        <span className="dp-only-narrow">
-                          Contatar o grupo ou a DividePass
-                        </span>
-                      </button>
-                    </p>
-                  )}
-                />
-              )}
+              
 
               {/* Codigo repassado NA MAO pelo dono: nao existe busca automatica,
                   e o membro precisa do CONTATO do dono para pedir o codigo. O
@@ -867,14 +853,75 @@ function ServiceCredentials() {
                 />
               )}
 
+              {/* DEPOIS do acesso: as regras descem para cá, junto com as
+                  observações/endereço, em abas compactas. */}
+              {group.rules && (
+                <section className="dp-cred-info">
+                  <div className="dp-cred-tabs" role="tablist" aria-label="Regras e observações do grupo">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={abaInfo === 'regras'}
+                      className={`dp-cred-tab ${abaInfo === 'regras' ? 'active' : ''}`}
+                      onClick={() => setAbaInfo('regras')}
+                    >
+                      Regras ({regrasQtd})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={abaInfo === 'observacoes'}
+                      className={`dp-cred-tab ${abaInfo === 'observacoes' ? 'active' : ''}`}
+                      onClick={() => setAbaInfo('observacoes')}
+                    >
+                      Observações / Endereço
+                    </button>
+                  </div>
+
+                  <div className="dp-cred-tabcard">
+                    {abaInfo === 'regras' ? (
+                      <GroupRules rules={group.rules} />
+                    ) : (
+                      <div className="dp-cred-notes">
+                        {mainCredential?.credential_notes && (
+                          <p>
+                            <Info size={14} />
+                            <span>{mainCredential.credential_notes}</span>
+                          </p>
+                        )}
+                        {service.official_url && (
+                          <a href={service.official_url} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink size={14} />
+                            Site oficial do serviço
+                          </a>
+                        )}
+                        {group.owner_contact && (
+                          <a href={contatoDoDono(group.owner_contact)} target="_blank" rel="noopener noreferrer">
+                            <Phone size={14} />
+                            Contato do dono do grupo: {group.owner_contact}
+                          </a>
+                        )}
+                        {!mainCredential?.credential_notes && !service.official_url && !group.owner_contact && (
+                          <p className="dp-cred-notes-empty">
+                            <MapPin size={14} />
+                            <span>Nenhuma observação ou endereço cadastrado para este grupo.</span>
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
               <div className="credential-actions-row">
-                <Link
-                  to={`/dashboard/subscription/${activeService.id}`}
+                <button
+                  type="button"
                   className="btn btn-sm btn-outline manage-sub-btn"
+                  onClick={() => setShowCredentials(false)}
                 >
-                  <Settings size={15} />
-                  Gerenciar assinatura
-                </Link>
+                  <EyeOff size={15} />
+                  Ocultar credenciais
+                </button>
               </div>
             </>
           )}
@@ -956,148 +1003,172 @@ function ServiceCredentials() {
   );
 }
 
+/**
+ * Linhas compactas da credencial: rótulo à esquerda, valor no meio e as ações
+ * com TEXTO à direita ("Copiar", "Mostrar"). Nada de ícone sozinho.
+ */
 function renderCredentialFields(cred, key, showPasswords, togglePassword, copiedField, handleCopy) {
   const isVisible = showPasswords[key];
   const credType = cred.credential_type || 'email_password';
 
+  const rotuloCopiar = (copyKey) => (
+    copiedField === copyKey ? (
+      <>
+        <Check size={14} /> Copiado
+      </>
+    ) : (
+      <>
+        <Copy size={14} /> Copiar
+      </>
+    )
+  );
+
+  const linha = (label, valueNode, acoes) => (
+    <div className="dp-cred-line">
+      <span className="dp-cred-line-label">{label}</span>
+      <span className="dp-cred-line-value">{valueNode}</span>
+      {acoes && <span className="dp-cred-line-actions">{acoes}</span>}
+    </div>
+  );
+
   if (credType === 'link' && cred.credential_url) {
     return (
       <>
-        <div className="cred-field">
-          <label>Link de Acesso</label>
-          <div className="cred-field-box">
-            <code style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{cred.credential_url}</code>
-            <div className="cred-actions">
-              <a href={cred.credential_url} target="_blank" rel="noopener noreferrer" className="cred-action-btn" title="Abrir link">
-                <ExternalLink size={16} />
-              </a>
-              <button className="cred-action-btn" onClick={() => handleCopy(cred.credential_url, `url-${key}`)} title="Copiar link">
-                {copiedField === `url-${key}` ? <Check size={16} /> : <Copy size={16} />}
-              </button>
-            </div>
-          </div>
-        </div>
-        {cred.credential_notes && (
-          <div className="cred-field">
-            <label>Observações</label>
-            <div className="cred-field-box">
-              {cred.credential_notes.match(/^https?:\/\//) ? (
-                <>
-                  <a href={cred.credential_notes} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline', fontSize: '0.85rem', wordBreak: 'break-all' }}>
-                    {cred.credential_notes}
-                  </a>
-                  <div className="cred-actions">
-                    <a href={cred.credential_notes} target="_blank" rel="noopener noreferrer" className="cred-action-btn" title="Abrir link">
-                      <ExternalLink size={16} />
-                    </a>
-                    <button className="cred-action-btn" onClick={() => handleCopy(cred.credential_notes, `notes-${key}`)} title="Copiar">
-                      {copiedField === `notes-${key}` ? <Check size={16} /> : <Copy size={16} />}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <code>{cred.credential_notes}</code>
-              )}
-            </div>
-          </div>
+        {linha(
+          'Link',
+          <code>{cred.credential_url}</code>,
+          <>
+            <a
+              href={cred.credential_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="dp-cred-mini-btn"
+            >
+              <ExternalLink size={14} /> Abrir
+            </a>
+            <button
+              type="button"
+              className="dp-cred-mini-btn"
+              onClick={() => handleCopy(cred.credential_url, `url-${key}`)}
+            >
+              {rotuloCopiar(`url-${key}`)}
+            </button>
+          </>,
         )}
+        {cred.credential_notes
+          && linha('Observação', <span>{cred.credential_notes}</span>, null)}
       </>
     );
   }
 
   if (credType === 'code') {
+    const codigo = cred.login_password || cred.credential_notes || '';
     return (
       <>
-        <div className="cred-field">
-          <label>Código de Acesso</label>
-          <div className="cred-field-box">
-            <code>{isVisible ? (cred.login_password || cred.credential_notes || '—') : '•'.repeat(Math.max(8, (cred.login_password || cred.credential_notes || '').length || 8))}</code>
-            <div className="cred-actions">
-              <button className="cred-action-btn" onClick={() => togglePassword(key)} title={isVisible ? 'Ocultar' : 'Mostrar'}>
-                {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-              <button className="cred-action-btn" onClick={() => handleCopy(cred.login_password || cred.credential_notes || '', `code-${key}`)} title="Copiar">
-                {copiedField === `code-${key}` ? <Check size={16} /> : <Copy size={16} />}
-              </button>
-            </div>
-          </div>
-        </div>
-        {cred.credential_notes && (
-          <div className="cred-field">
-            <label>Observações</label>
-            <div className="cred-field-box">
-              <code>{cred.credential_notes}</code>
-            </div>
-          </div>
+        {linha(
+          'Código',
+          <code>{isVisible ? (codigo || '—') : '•'.repeat(Math.max(8, codigo.length || 8))}</code>,
+          <>
+            <button type="button" className="dp-cred-mini-btn" onClick={() => togglePassword(key)}>
+              {isVisible
+                ? <><EyeOff size={14} /> Ocultar</>
+                : <><Eye size={14} /> Mostrar</>}
+            </button>
+            <button
+              type="button"
+              className="dp-cred-mini-btn"
+              onClick={() => handleCopy(codigo, `code-${key}`)}
+            >
+              {rotuloCopiar(`code-${key}`)}
+            </button>
+          </>,
         )}
+        {cred.credential_notes
+          && linha('Observação', <span>{cred.credential_notes}</span>, null)}
       </>
     );
   }
 
   if (credType === 'custom') {
-    const notesIsUrl = cred.credential_notes && cred.credential_notes.match(/^https?:\/\//);
-    return (
-      <div className="cred-field">
-        <label>Instruções de Acesso</label>
-        <div className="cred-field-box" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-          {notesIsUrl ? (
-            <>
-              <a href={cred.credential_notes} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline', fontSize: '0.85rem', wordBreak: 'break-all' }}>
-                {cred.credential_notes}
-              </a>
-              <div className="cred-actions">
-                <a href={cred.credential_notes} target="_blank" rel="noopener noreferrer" className="cred-action-btn" title="Abrir link">
-                  <ExternalLink size={16} />
-                </a>
-                <button className="cred-action-btn" onClick={() => handleCopy(cred.credential_notes, `custom-${key}`)} title="Copiar">
-                  {copiedField === `custom-${key}` ? <Check size={16} /> : <Copy size={16} />}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <code>{cred.credential_notes || '—'}</code>
-              {cred.credential_notes && (
-                <button className="cred-action-btn" onClick={() => handleCopy(cred.credential_notes, `custom-${key}`)} title="Copiar">
-                  {copiedField === `custom-${key}` ? <Check size={16} /> : <Copy size={16} />}
-                </button>
-              )}
-            </>
+    const notes = cred.credential_notes || '';
+    const notesIsUrl = /^https?:\/\//.test(notes);
+    return linha(
+      'Instruções',
+      notesIsUrl ? (
+        <a
+          href={notes}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="dp-cred-inline-link"
+        >
+          {notes}
+        </a>
+      ) : (
+        <span className="dp-cred-pre">{notes || '—'}</span>
+      ),
+      notes ? (
+        <>
+          {notesIsUrl && (
+            <a
+              href={notes}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="dp-cred-mini-btn"
+            >
+              <ExternalLink size={14} /> Abrir
+            </a>
           )}
-        </div>
-      </div>
+          <button
+            type="button"
+            className="dp-cred-mini-btn"
+            onClick={() => handleCopy(notes, `custom-${key}`)}
+          >
+            {rotuloCopiar(`custom-${key}`)}
+          </button>
+        </>
+      ) : null,
     );
   }
 
   return (
     <>
-      <div className="cred-field">
-        <label>E-mail de Login</label>
-        <div className="cred-field-box">
-          <code>{cred.login_email || '—'}</code>
-          {cred.login_email && (
-            <button className="cred-action-btn" onClick={() => handleCopy(cred.login_email, `email-${key}`)} title="Copiar">
-              {copiedField === `email-${key}` ? <Check size={16} /> : <Copy size={16} />}
+      {linha(
+        'E-mail',
+        <code>{cred.login_email || '—'}</code>,
+        cred.login_email ? (
+          <button
+            type="button"
+            className="dp-cred-mini-btn"
+            onClick={() => handleCopy(cred.login_email, `email-${key}`)}
+          >
+            {rotuloCopiar(`email-${key}`)}
+          </button>
+        ) : null,
+      )}
+      {linha(
+        'Senha',
+        <code>
+          {isVisible
+            ? (cred.login_password || '')
+            : '•'.repeat(Math.max(8, cred.login_password?.length || 8))}
+        </code>,
+        cred.login_password ? (
+          <>
+            <button type="button" className="dp-cred-mini-btn" onClick={() => togglePassword(key)}>
+              {isVisible
+                ? <><EyeOff size={14} /> Ocultar</>
+                : <><Eye size={14} /> Mostrar</>}
             </button>
-          )}
-        </div>
-      </div>
-      <div className="cred-field">
-        <label>Senha</label>
-        <div className="cred-field-box">
-          <code>{isVisible ? cred.login_password : '•'.repeat(Math.max(8, cred.login_password?.length || 8))}</code>
-          {cred.login_password && (
-            <div className="cred-actions">
-              <button className="cred-action-btn" onClick={() => togglePassword(key)} title={isVisible ? 'Ocultar' : 'Mostrar'}>
-                {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-              <button className="cred-action-btn" onClick={() => handleCopy(cred.login_password, `pass-${key}`)} title="Copiar">
-                {copiedField === `pass-${key}` ? <Check size={16} /> : <Copy size={16} />}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+            <button
+              type="button"
+              className="dp-cred-mini-btn"
+              onClick={() => handleCopy(cred.login_password, `pass-${key}`)}
+            >
+              {rotuloCopiar(`pass-${key}`)}
+            </button>
+          </>
+        ) : null,
+      )}
     </>
   );
 }

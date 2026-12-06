@@ -209,8 +209,20 @@
   color: var(--text-main);
   font-size: 0.85rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
+}
+
+/* Com o botão Renovar ao lado, a linha fica apertada: encurta o texto e
+   reduz a folga para nada quebrar em duas linhas. */
+.home-active-actions.is-compact .home-active-cta {
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.home-active-actions.is-compact .home-active-renew {
+  padding: 0.5rem 0.65rem;
 }
 
 .home-active-cta:hover {
@@ -230,6 +242,7 @@
   color: #fff;
   font-size: 0.82rem;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
 }
 
