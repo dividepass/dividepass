@@ -27,8 +27,10 @@ import { useAppDataContext } from '../../contexts/AppDataContext';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import {
+  ACCESS_BLOCK_DAYS,
   ACCESS_CANCELLED,
   ACCESS_OVERDUE,
+  isAccessBlocked,
   needsRenewalReminder,
   subscriptionAccessLabel,
   subscriptionAccessState,
@@ -206,13 +208,14 @@ function ServiceCredentials() {
             return;
           }
 
-          // Renovação vencida: a assinatura continua de pé, mas o período pago
-          // acabou. As credenciais ficam bloqueadas até a regularização — e o
-          // botão passa a exigir o pagamento.
+          // Renovação vencida: o período pago acabou. O acesso às credenciais
+          // continua nos primeiros 7 dias de atraso (tempo de regularizar) e
+          // é cortado depois disso.
           if (accessState === ACCESS_OVERDUE) {
+            const bloqueado = isAccessBlocked(sub);
             setVerifiedAccess(true);
-            setAccessBlocked(true);
-            setAccessOverdue(true);
+            setAccessBlocked(bloqueado);
+            setAccessOverdue(bloqueado);
             setAccessSubscription(sub);
             return;
           }
@@ -258,10 +261,12 @@ function ServiceCredentials() {
         }
 
         if (pagamentoAtivo && prazoVencido) {
-          // Pagou, mas o período acabou: mostra o aviso de renovação.
-          setVerifiedAccess(false);
-          setAccessBlocked(true);
-          setAccessOverdue(true);
+          // Pagou, mas o período acabou: mantém o acesso enquanto o atraso
+          // não passa de 7 dias; depois disso, bloqueia.
+          const bloqueado = prazo + ACCESS_BLOCK_DAYS * 24 * 60 * 60 * 1000 < Date.now();
+          setVerifiedAccess(true);
+          setAccessBlocked(bloqueado);
+          setAccessOverdue(bloqueado);
           setAccessSubscription(null);
           return;
         }
@@ -414,7 +419,9 @@ function ServiceCredentials() {
     const grupoCerto = meusGrupos.find(item => item.group.id === groupId) || meusGrupos[0];
 
     const mensagem = accessBlocked && accessSubscription
-      ? `Sua assinatura do ${service.name} foi cancelada. Pague de novo para reativar o acesso.`
+      ? (subscriptionAccessState(accessSubscription) === ACCESS_CANCELLED
+        ? `Sua assinatura do ${service.name} foi cancelada por falta de pagamento e o acesso ao grupo foi encerrado.`
+        : `O período pago do ${service.name} acabou. Renove para voltar a usar as credenciais.`)
       : accessBlocked
         ? `O período pago do ${service.name} acabou. Renove para voltar a usar as credenciais.`
         : `Você não tem assinatura ativa do ${service.name} neste grupo.`;
@@ -426,7 +433,7 @@ function ServiceCredentials() {
           <h2>Acesso Negado</h2>
           <p>{mensagem}</p>
           <div className="access-denied-actions">
-            {accessBlocked && accessSubscription && (
+            {accessBlocked && accessSubscription && subscriptionAccessState(accessSubscription) !== ACCESS_CANCELLED && (
               <button className="btn btn-primary" onClick={() => irParaPagamento(accessSubscription)}>
                 <CreditCard size={16} /> Renovar assinatura
               </button>
@@ -591,7 +598,7 @@ function ServiceCredentials() {
       {paymentStatus && paymentStatus !== 'active' && !acessoLiberado && !verifyingAccess && (
         <div className="access-blocked-card">
           <AlertTriangle size={32} />
-          <h3>Acesso Bloqueado</h3>
+          <h3>{paymentStatus === 'cancelled' ? 'Assinatura Cancelada' : accessOverdue ? 'Renovação em atraso' : 'Acesso Bloqueado'}</h3>
           {paymentStatus === 'awaiting_entrance' && (
             <p>Pague a taxa de entrada para liberar seu acesso.</p>
           )}
@@ -604,10 +611,35 @@ function ServiceCredentials() {
           {paymentStatus === 'expired' && (
             <p>O prazo de 12h expirou. Entre novamente no grupo para tentar novamente.</p>
           )}
-          <Link to={`/checkout/${group.slug || group.id}`} className="btn btn-primary" style={{ marginTop: '1rem' }}>
-            <CreditCard size={16} />
-            Ir para Pagamento
-          </Link>
+          {paymentStatus === 'overdue' && accessOverdue && (
+            <>
+              <p>
+                Sua renovação está atrasada há mais de {ACCESS_BLOCK_DAYS} dias. O acesso às
+                credenciais foi bloqueado até o pagamento da fatura.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ marginTop: '1rem' }}
+                onClick={() => irParaPagamento(renewalSubscription)}
+              >
+                <CreditCard size={16} />
+                Pagar fatura atrasada
+              </button>
+            </>
+          )}
+          {paymentStatus === 'cancelled' && (
+            <p>
+              Sua assinatura foi cancelada por falta de pagamento e o acesso ao grupo foi
+              encerrado. Não é mais possível renovar esta assinatura.
+            </p>
+          )}
+          {paymentStatus !== 'cancelled' && paymentStatus !== 'overdue' && (
+            <Link to={`/checkout/${group.slug || group.id}`} className="btn btn-primary" style={{ marginTop: '1rem' }}>
+              <CreditCard size={16} />
+              Ir para Pagamento
+            </Link>
+          )}
         </div>
       )}
 
@@ -651,23 +683,27 @@ function ServiceCredentials() {
               primeira dobra. As regras ficam uma única vez, nas abas do fim
               da página (antes elas apareciam aqui e de novo lá embaixo). */}
           {!showChat && !showCredentials && (
-            <button
-              type="button"
-              className="dp-cred-access-btn"
-              onClick={() => {
-                // Assinatura vencida ou cancelada: o clique não revela nada —
-                // abre o aviso e força a regularização.
-                if (accessBlocked) {
-                  setShowBlockedModal(true);
-                  return;
-                }
-                setShowCredentials(true);
-              }}
-            >
-              <Shield size={18} />
-              Acessar credenciais
-              <ArrowRight size={16} />
-            </button>
+            accessBlocked ? (
+              <button
+                type="button"
+                className="dp-cred-access-btn dp-cred-pay-btn"
+                onClick={() => irParaPagamento(renewalSubscription)}
+              >
+                <CreditCard size={18} />
+                Pagar fatura atrasada
+                <ArrowRight size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="dp-cred-access-btn"
+                onClick={() => setShowCredentials(true)}
+              >
+                <Shield size={18} />
+                Acessar credenciais
+                <ArrowRight size={16} />
+              </button>
+            )
           )}
 
           {showCredentials && (

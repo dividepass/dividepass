@@ -4,11 +4,12 @@
  * REGRAS (as mesmas do `src/lib/subscriptionAccess.js` do front):
  *
  *   ATIVA      renovação > agora
- *   ATRASADA   renovação <= agora e ainda não passou da carência de 7 dias
- *              (o grupo continua visível; o acesso às credenciais, não)
- *   CANCELADA  passou de 7 dias: assinatura cancelada, usuário desvinculado do
- *              grupo, cobranças agendadas canceladas. A assinatura só passa a
- *              aparecer no histórico.
+ *   ATRASADA   renovação <= agora e ainda não passou da carência de 15 dias
+ *              (o grupo continua visível; o acesso às credenciais é cortado
+ *              depois de 7 dias de atraso)
+ *   CANCELADA  passou de 15 dias: assinatura cancelada, usuário desvinculado
+ *              do grupo, cobranças agendadas canceladas. A assinatura só
+ *              passa a aparecer no histórico.
  *
  * A data de renovação é `renewal_due_at` (coluna nova, ver
  * `database/subscription-status-rules.sql`). Ela NÃO é mexida nas tentativas
@@ -123,7 +124,7 @@ export async function cancelSubscription(
   if (audience.length) {
     await dispatchNotification(admin, {
       title: "Assinatura cancelada",
-      message: `A assinatura de ${group?.name || "grupo"} foi cancelada após 7 dias de atraso. O acesso foi encerrado e a assinatura segue no histórico.`,
+      message: `A assinatura de ${group?.name || "grupo"} foi cancelada após ${OVERDUE_GRACE_DAYS} dias de atraso. O acesso foi encerrado e a assinatura segue no histórico.`,
       event_type: "subscription_cancelled",
       metadata: {
         user_id: sub.user_id,

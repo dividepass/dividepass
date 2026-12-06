@@ -16,6 +16,8 @@
  *    (quem bloqueia HTML ainda consegue usar).
  */
 
+import { ACCESS_BLOCK_DAYS } from "./subscription-dates.ts";
+
 /** URL pública da aplicação (o botão e os links do e-mail apontam para cá). */
 export function appUrl(env: Record<string, string | undefined> = {}): string {
   const raw =
@@ -477,7 +479,7 @@ export function overdueTemplate(data: OverdueData): EmailContent {
     paragraphs: [
       `Olá, ${data.name}!`,
       `A renovação do ${data.groupName} venceu em ${formatDateBR(data.renewalDate)} e ainda não foi paga.`,
-      `Você ainda tem ${data.daysLeft} dia(s) para regularizar — até ${formatDateBR(data.graceEndDate)}. Depois disso, o acesso ao grupo e às credenciais é encerrado e a assinatura é cancelada.`,
+      `Você ainda tem ${data.daysLeft} dia(s) para regularizar — até ${formatDateBR(data.graceEndDate)}. O acesso às credenciais é bloqueado após ${ACCESS_BLOCK_DAYS} dias de atraso; depois da carência, o acesso ao grupo é encerrado e a assinatura é cancelada.`,
     ],
     details: [
       { label: "Grupo", value: data.groupName },
@@ -544,7 +546,7 @@ export function cancelledTemplate(data: CancelledData): EmailContent {
     tone: "danger",
     paragraphs: [
       `Olá, ${data.name}!`,
-      `Como a renovação do ${data.groupName} ficou vencida por mais de 7 dias, a assinatura foi cancelada e o seu acesso ao grupo foi encerrado.`,
+      `Como a renovação do ${data.groupName} ficou vencida por mais de 15 dias, a assinatura foi cancelada e o seu acesso ao grupo foi encerrado.`,
       "Nada foi perdido de forma definitiva: se quiser voltar, é só assinar de novo — o grupo continua disponível.",
     ],
     cta: { label: "Ver grupos disponíveis", url: `${data.url}/groups` },

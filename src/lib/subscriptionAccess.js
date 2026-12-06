@@ -10,15 +10,16 @@
  * card de renovação e para o backend):
  *
  *   ATIVA      renovação > agora
- *   ATRASADA   renovação <= agora e ainda não passou da carência de 7 dias
- *   CANCELADA  passou da carência de 7 dias (ou o banco já marcou cancelada)
+ *   ATRASADA   renovação <= agora e ainda não passou da carência de 15 dias
+ *   CANCELADA  passou da carência de 15 dias (ou o banco já marcou cancelada)
  *   PENDENTE   pagamento em aberto (banco: `status = 'pending'`)
  *
- * A carência de 7 dias é o que segura a regra: enquanto a assinatura está
- * ATRASADA o grupo continua visível para o usuário (com card de renovação e
- * botão de pagamento), mas o acesso às credenciais fica bloqueado. Passados 7
- * dias, a assinatura é cancelada, o usuário é desvinculado do grupo, as
- * cobranças agendadas são canceladas e a assinatura só aparece no histórico.
+ * A carência é dividida em dois marcos:
+ *  - 7 dias de atraso: o acesso às CREDENCIAIS é bloqueado (o grupo continua
+ *    visível, com card de renovação e botão de pagamento);
+ *  - 15 dias de atraso: a assinatura é cancelada, o usuário é desvinculado do
+ *    grupo, as cobranças agendadas são canceladas e a assinatura só aparece no
+ *    histórico.
  *
  * Estados legados do banco (`expired`, `inactive`) são normalizados aqui:
  * `expired` continua vivo enquanto a carência não vence (é o que o antigo
@@ -32,7 +33,10 @@ export const ACCESS_CANCELLED = 'cancelled';
 export const ACCESS_PENDING = 'pending';
 
 /** Dias de carência após o vencimento antes de cancelar a assinatura. */
-export const OVERDUE_GRACE_DAYS = 7;
+export const OVERDUE_GRACE_DAYS = 15;
+
+/** Dias de atraso tolerados com acesso às credenciais. */
+export const ACCESS_BLOCK_DAYS = 7;
 
 /** Dias antes do vencimento em que o card de renovação aparece. */
 export const RENEWAL_REMINDER_DAYS = 7;
@@ -84,7 +88,7 @@ export function isSubscriptionOverdue(sub, now = Date.now()) {
   return deadline < now;
 }
 
-/** A carência de 7 dias já acabou: a assinatura deve ser cancelada. */
+/** A carência de 15 dias já acabou: a assinatura deve ser cancelada. */
 export function isSubscriptionPastGrace(sub, now = Date.now()) {
   if (!sub) return false;
   if (sub.status === 'cancelled' || sub.status === 'inactive') return true;
@@ -93,6 +97,23 @@ export function isSubscriptionPastGrace(sub, now = Date.now()) {
   if (deadline === null) return false;
 
   return deadline + OVERDUE_GRACE_DAYS * DAY_MS < now;
+}
+
+/**
+ * O atraso já passou de 7 dias: o acesso às credenciais deve ser bloqueado.
+ *
+ * Antes disso a pessoa continua usando o serviço enquanto regulariza. Depois
+ * da carência de 15 dias a assinatura já é cancelada (aí também não há mais
+ * acesso, nem pagamento da fatura atrasada).
+ */
+export function isAccessBlocked(sub, now = Date.now()) {
+  if (!sub) return true;
+  if (sub.status === 'cancelled' || sub.status === 'inactive') return true;
+
+  const deadline = renewalDeadline(sub);
+  if (deadline === null) return false;
+
+  return deadline + ACCESS_BLOCK_DAYS * DAY_MS < now;
 }
 
 /**
@@ -127,6 +148,20 @@ export function subscriptionAccessLabel(sub, now = Date.now()) {
 }
 
 /**
+ * Dias de atraso desde a renovação. 0 = ainda não venceu.
+ *
+ * Arredonda para baixo: só conta um dia de atraso quando ele inteiro passou.
+ */
+export function daysOverdue(sub, now = Date.now()) {
+  const deadline = renewalDeadline(sub);
+  if (deadline === null) return 0;
+
+  const diff = now - deadline;
+  if (diff <= 0) return 0;
+  return Math.floor(diff / DAY_MS);
+}
+
+/**
  * Dias até a renovação. Negativo = já venceu.
  *
  * Arredonda para cima: uma renovação que vence hoje (ainda no horário) é
@@ -144,7 +179,7 @@ export function daysUntilRenewal(sub, now = Date.now()) {
 /**
  * Precisa mostrar o aviso de renovação?
  *
- * Sim quando falta pouco (2 dias) ou quando já está atrasada. Cancelada não
+ * Sim quando falta pouco (7 dias) ou quando já está atrasada. Cancelada não
  * entra: o caminho passa a ser o histórico.
  */
 export function needsRenewalReminder(sub, now = Date.now()) {

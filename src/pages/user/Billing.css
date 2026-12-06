@@ -172,6 +172,42 @@
   background: #EAB308;
 }
 
+/* Assinatura VENCIDA: o cartão inteiro fica vermelho e a tag salta aos olhos. */
+.billing-sub-card-overdue {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.12), transparent 60%);
+}
+
+.billing-sub-card-overdue::before {
+  background: #EF4444;
+}
+
+.billing-sub-vencida {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.6rem;
+  background: #DC2626;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  box-shadow: 0 10px 24px -12px rgba(239, 68, 68, 0.95);
+}
+
+.billing-sub-pending-box-overdue {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.38);
+}
+
+.billing-sub-pending-box-overdue .billing-sub-pending-label {
+  color: #F87171;
+  font-weight: 700;
+}
+
 /* Cabeçalho: ícone + nome + badge no mesmo eixo */
 .billing-sub-head {
   display: flex;

@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dispatchNotification } from "../_shared/send-notification.ts";
 import { notifyPaymentFailed } from "../_shared/subscription-emails.ts";
+import { ACCESS_BLOCK_DAYS, OVERDUE_GRACE_DAYS, DAY_MS } from "../_shared/subscription-dates.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -262,8 +263,9 @@ async function handleFailedCharge(
     .eq("id", billingCycleId);
 
   if (newRetryCount >= 3) {
-    // A regra oficial de cancelamento é a CARÊNCIA DE 7 DIAS (medida a partir
-    // da data de renovação), não o número de tentativas de cartão.
+    // A regra oficial de cancelamento é a CARÊNCIA DE 15 DIAS (medida a partir
+    // da data de renovação), não o número de tentativas de cartão. O acesso às
+    // credenciais, porém, só é cortado depois de 7 dias de atraso.
     //
     // O código antigo cancelava a assinatura aqui, desvinculava o membro do
     // grupo e derrubava a senha de credencial de TODO o grupo — em ~3 dias,
@@ -283,8 +285,11 @@ async function handleFailedCharge(
       ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dueText) ? `${dueText}T23:59:59.999` : dueText)
       : null;
     const graceEnd = dueDate && !Number.isNaN(dueDate.getTime())
-      ? new Date(dueDate.getTime() + 7 * 24 * 60 * 60 * 1000)
+      ? new Date(dueDate.getTime() + OVERDUE_GRACE_DAYS * DAY_MS)
       : null;
+    const acessoBloqueado = dueDate && !Number.isNaN(dueDate.getTime())
+      ? dueDate.getTime() + ACCESS_BLOCK_DAYS * DAY_MS < Date.now()
+      : false;
 
     await supabaseAdmin
       .from("user_subscriptions")
@@ -302,15 +307,19 @@ async function handleFailedCharge(
       .eq("user_id", sub.user_id);
 
     // Só a credencial DESTE membro é invalidada (o filtro antigo pegava as
-    // credenciais do grupo inteiro e derrubava o acesso de quem estava em dia).
-    try {
-      const newPassword = Math.random().toString(36).substring(2, 10);
-      await supabaseAdmin
-        .from("group_credentials")
-        .update({ login_password: newPassword, updated_at: new Date().toISOString() })
-        .eq("group_id", sub.group_id)
-        .eq("assigned_to", sub.user_id);
-    } catch (e) { console.error("Credential reset error:", e); }
+    // credenciais do grupo inteiro e derrubava o acesso de quem estava em dia)
+    // e só DEPOIS dos 7 dias de atraso: antes disso a pessoa ainda tem acesso
+    // enquanto regulariza.
+    if (acessoBloqueado) {
+      try {
+        const newPassword = Math.random().toString(36).substring(2, 10);
+        await supabaseAdmin
+          .from("group_credentials")
+          .update({ login_password: newPassword, updated_at: new Date().toISOString() })
+          .eq("group_id", sub.group_id)
+          .eq("assigned_to", sub.user_id);
+      } catch (e) { console.error("Credential reset error:", e); }
+    }
 
     await logBillingAction(supabaseAdmin, sub.id, sub.user_id, sub.group_id, "charge_failed_final", {
       billing_cycle_id: billingCycleId,
@@ -331,7 +340,7 @@ async function handleFailedCharge(
       url: `/dashboard/groups/${sub.group_id}`,
     }).catch((e) => console.error("push notification error (failed cancel):", e));
 
-    console.log(`X Subscription ${sub.id} charge failed ${newRetryCount}x — assinatura mantida ate a carencia de 7 dias`);
+    console.log(`X Subscription ${sub.id} charge failed ${newRetryCount}x — assinatura mantida ate a carencia de ${OVERDUE_GRACE_DAYS} dias`);
 
     return { cancelled: true, retryCount: newRetryCount };
 

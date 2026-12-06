@@ -22,8 +22,9 @@
  *     `(user_id, group_id)`).
  *  2. A regra de status tem que ser derivada da DATA:
  *     - vencimento no futuro  → ATIVA
- *     - vencimento passou, dentro de 7 dias → ATRASADA (still visível)
- *     - vencimento passou há mais de 7 dias → CANCELADA
+ *     - vencimento passou, dentro de 15 dias → ATRASADA (still visível)
+ *     - vencimento passou há mais de 15 dias → CANCELADA
+ *     - atraso acima de 7 dias → acesso às credenciais bloqueado
  *  3. O job não pode cancelar assinatura que tem `renewal_due_at` no futuro.
  *
  *   node scripts/test-regra-status-assinatura.mjs
@@ -141,20 +142,26 @@ if (falhas === 0) {
    ====================================================================== */
 console.log("\n2) Regra de status derivada da data\n");
 
-const GRACE = 7;
+const GRACE = 15;
+const BLOCK = 7;
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Regra oficial:
  *   ATIVA     → vencimento > agora
- *   ATRASADA  → vencimento <= agora e ainda não passou da carência de 7 dias
- *   CANCELADA → passou da carência de 7 dias
+ *   ATRASADA  → vencimento <= agora e ainda não passou da carência de 15 dias
+ *   CANCELADA → passou da carência de 15 dias
  */
 function estado(dateISO, nowMs) {
   const due = new Date(dateISO).getTime();
   if (due > nowMs) return "ATIVA";
   if (due + GRACE * DAY < nowMs) return "CANCELADA";
   return "ATRASADA";
+}
+
+/** O acesso às credenciais é bloqueado depois de 7 dias de atraso. */
+function acessoBloqueado(dateISO, nowMs) {
+  return new Date(dateISO).getTime() + BLOCK * DAY < nowMs;
 }
 
 const AGORA = new Date("2026-11-09T12:00:00.000Z").getTime();
@@ -166,13 +173,28 @@ const casos = [
   { data: "2026-11-05T00:00:00.000Z", esperado: "ATRASADA", nome: "4 dias de atraso" },
   // Limite exato: 7 dias de atraso ainda é ATRASADA (a carência não venceu).
   { data: "2026-11-02T12:00:00.000Z", esperado: "ATRASADA", nome: "7 dias de atraso (limite)" },
-  // Passou da carência: 8 dias de atraso já é CANCELADA.
-  { data: "2026-11-01T12:00:00.000Z", esperado: "CANCELADA", nome: "8 dias de atraso" },
+  // 8 dias: ainda ATRASADA (a carência agora é de 15 dias), mas o acesso já bloqueou.
+  { data: "2026-11-01T12:00:00.000Z", esperado: "ATRASADA", nome: "8 dias de atraso" },
+  // Passou da carência: 16 dias de atraso já é CANCELADA.
+  { data: "2026-10-24T12:00:00.000Z", esperado: "CANCELADA", nome: "16 dias de atraso" },
   { data: "2026-10-01T00:00:00.000Z", esperado: "CANCELADA", nome: "39 dias de atraso" },
 ];
 
 for (const c of casos) {
   const got = estado(c.data, AGORA);
+  if (got === c.esperado) ok(`${c.nome} → ${got}`);
+  else fail(`${c.nome}: esperado ${c.esperado}, veio ${got}`);
+}
+
+const casosBloqueio = [
+  { data: "2026-11-09T00:00:00.000Z", esperado: false, nome: "venceu hoje: acesso liberado" },
+  { data: "2026-11-02T12:00:00.000Z", esperado: false, nome: "7 dias de atraso: acesso liberado" },
+  { data: "2026-11-01T12:00:00.000Z", esperado: true, nome: "8 dias de atraso: acesso bloqueado" },
+  { data: "2026-10-24T12:00:00.000Z", esperado: true, nome: "16 dias de atraso: acesso bloqueado" },
+];
+
+for (const c of casosBloqueio) {
+  const got = acessoBloqueado(c.data, AGORA);
   if (got === c.esperado) ok(`${c.nome} → ${got}`);
   else fail(`${c.nome}: esperado ${c.esperado}, veio ${got}`);
 }
@@ -251,8 +273,13 @@ if (guard) {
       esperado: true,
     },
     {
-      nome: "assinatura vencida há 8 dias (carência perdida)",
+      nome: "assinatura vencida há 8 dias (acesso bloqueado, vínculo ainda em vigor)",
       sub: { status: "active", renewal_due_at: "2026-11-01T12:00:00.000Z" },
+      esperado: true,
+    },
+    {
+      nome: "assinatura vencida há 16 dias (carência perdida)",
+      sub: { status: "active", renewal_due_at: "2026-10-24T12:00:00.000Z" },
       esperado: false,
     },
     { nome: "assinatura cancelada", sub: { status: "cancelled", renewal_due_at: "2026-12-07T22:02:23.000Z" }, esperado: false },

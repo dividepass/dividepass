@@ -1,10 +1,12 @@
 import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 import { formatDateBR } from '../lib/dateFormat';
 import {
+  ACCESS_BLOCK_DAYS,
   ACCESS_OVERDUE,
   OVERDUE_GRACE_DAYS,
   RENEWAL_REMINDER_DAYS,
   daysUntilRenewal,
+  isAccessBlocked,
   subscriptionAccessState,
   subscriptionRenewalDate,
 } from '../lib/subscriptionAccess';
@@ -49,6 +51,7 @@ function addDays(value, days) {
 export default function RenewalReminderCard({ subscription, group, onRenew, variant }) {
   const state = subscriptionAccessState(subscription);
   const overdue = state === ACCESS_OVERDUE;
+  const blocked = overdue && isAccessBlocked(subscription);
   const days = daysUntilRenewal(subscription);
   const expiringSoon = !overdue && days !== null && days <= RENEWAL_REMINDER_DAYS;
 
@@ -59,12 +62,15 @@ export default function RenewalReminderCard({ subscription, group, onRenew, vari
   const groupName = group?.name || subscription?.group?.name || 'seu grupo';
   const renewalDate = subscriptionRenewalDate(subscription);
 
-  // Fim da carência: a data limite para regularizar antes de ser cancelada.
+  // Marcos da carência: bloqueio do acesso (7 dias) e cancelamento (15 dias).
+  const blockEnd = renewalDate ? addDays(renewalDate, ACCESS_BLOCK_DAYS) : null;
   const graceEnd = renewalDate ? addDays(renewalDate, OVERDUE_GRACE_DAYS) : null;
 
-  const title = overdue ? 'Assinatura atrasada' : 'Renovação próxima';
+  const title = overdue ? (blocked ? 'Acesso bloqueado' : 'Assinatura atrasada') : 'Renovação próxima';
   const text = overdue
-    ? `A renovação do ${groupName} venceu em ${formatDateBR(renewalDate)}. Você tem até ${formatDateBR(graceEnd)} (${OVERDUE_GRACE_DAYS} dias) para regularizar — depois disso sua assinatura é cancelada.`
+    ? blocked
+      ? `A renovação do ${groupName} venceu em ${formatDateBR(renewalDate)} e o acesso às credenciais está bloqueado desde ${formatDateBR(blockEnd)}. Pague até ${formatDateBR(graceEnd)} para não perder a assinatura (${OVERDUE_GRACE_DAYS} dias de carência).`
+      : `A renovação do ${groupName} venceu em ${formatDateBR(renewalDate)}. Você tem até ${formatDateBR(blockEnd)} (${ACCESS_BLOCK_DAYS} dias) para regularizar sem perder o acesso às credenciais — e até ${formatDateBR(graceEnd)} antes do cancelamento.`
     : `Sua assinatura do ${groupName} renova em ${formatDateBR(renewalDate)}. Renove agora para não perder o acesso.`;
 
   const Icon = overdue ? AlertTriangle : Clock;

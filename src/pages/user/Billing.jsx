@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useGatewayPorMetodo } from '../../hooks/useGatewayPorMetodo';
 import { supabase } from '../../lib/supabase';
@@ -7,7 +6,8 @@ import { useAppDataContext } from '../../contexts/AppDataContext';
 import {
   ACCESS_OVERDUE,
   ACCESS_PENDING,
-  isSubscriptionOverdue,
+  daysOverdue,
+  isAccessBlocked,
   isSubscriptionVisible,
   needsRenewalReminder,
   subscriptionAccessLabel,
@@ -16,13 +16,13 @@ import {
 } from '../../lib/subscriptionAccess';
 import { formatDateBR } from '../../lib/dateFormat';
 import RenewalReminderCard from '../../components/RenewalReminderCard';
-import { X, Calendar, CreditCard, CheckCircle, Clock, AlertCircle, Receipt, QrCode, Copy, Loader2, Eye, EyeOff, Shield, Wallet } from 'lucide-react';
+import SubscriptionRenewalModal from '../../components/SubscriptionRenewalModal';
+import { X, Calendar, CreditCard, CheckCircle, Clock, AlertCircle, Receipt, QrCode, Copy, Loader2, Shield, Wallet } from 'lucide-react';
 import './Billing.css';
 
 function Billing() {
   const { user } = useAuth();
-  const { activeSubscriptions, loading: appLoading } = useAppDataContext();
-  const navigate = useNavigate();
+  const { activeSubscriptions, loading: appLoading, refresh } = useAppDataContext();
 
   // Definidos fora do componente: evita depender de identificador recriado a cada render
   const GATEWAYS_WITH_PIX = ['iopay', 'pagarme', 'asaas', 'stripe', 'woovi'];
@@ -32,6 +32,9 @@ function Billing() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+
+  // Popup de renovação (checkout em modal).
+  const [renewalTarget, setRenewalTarget] = useState(null);
 
   // Modal de escolha de método de pagamento
   const [payTarget, setPayTarget] = useState(null);
@@ -186,20 +189,11 @@ function Billing() {
     return map;
   }, [invoices]);
 
-  // Início do dia — usado para decidir se uma fatura já venceu.
-  const todayStart = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
-
-  // Renovar não abre popup: leva para a PÁGINA de checkout no modo renovação
-  // (`?renovacao=1`), onde a pessoa vê o resumo do ciclo e paga.
+  // Renovar abre o POPUP de checkout direto na tela de faturas: a pessoa
+  // escolhe ciclo, método, cupom e paga sem sair da página.
   const openRenewal = (sub) => {
-    const group = sub?.group;
-    const alvo = group?.slug || group?.id || sub?.group_id;
-    if (!alvo) return;
-    navigate(`/dashboard/checkout/${alvo}?renovacao=1`);
+    if (!sub) return;
+    setRenewalTarget(sub);
   };
 
   // Cartões são carregados sob demanda, ao abrir o modal de pagamento
@@ -302,9 +296,9 @@ function Billing() {
   const openPaymentModal = (billing, sub) => {
     const invoice = billing.invoices[0];
     if (!invoice) return;
-    setPayMethod('pix');
+    setPayMethod(pixDisponivel ? 'pix' : 'card');
     setPixError('');
-    setPayTarget({ invoice, subscription: sub, billing });
+    setPayTarget({ mode: 'invoice', invoice, subscription: sub, billing });
   };
 
   const confirmPayment = () => {
@@ -382,46 +376,35 @@ function Billing() {
           ) : (
             <div className="billing-subscriptions-grid">
               {visibleSubscriptions.map((sub) => {
-                const billing = billingByGroup[sub.group_id] || null;
-                // O ciclo já venceu? A pergunta é do módulo de domínio — a
-                // interface não recalcula data nenhuma.
-                const cycleDue = isSubscriptionOverdue(sub);
-
-                // O estado da assinatura (ativa/atrasada/pendente) vem do
-                // módulo compartilhado — a mesma regra que o backend aplica.
+                // O estado vem SEMPRE da renovação da assinatura — nunca da
+                // data de vencimento de uma fatura antiga. Era essa mistura
+                // que fazia a mesma assinatura aparecer como "atrasada há
+                // meses" nas faturas e "ativa até dezembro" nas credenciais.
                 const accessState = subscriptionAccessState(sub);
                 const accessLabel = subscriptionAccessLabel(sub);
-                const subOverdue = accessState === ACCESS_OVERDUE;
-                const isOverdue = subOverdue || billing?.status === 'overdue';
-                const isPending = isOverdue || (billing ? billing.status === 'pending' : cycleDue);
+                const isOverdue = accessState === ACCESS_OVERDUE;
+                const isPending = accessState === ACCESS_PENDING;
+                const blocked = isOverdue && isAccessBlocked(sub);
+                const lateDays = isOverdue ? daysOverdue(sub) : 0;
 
-                // Só as faturas já vencidas entram no valor a pagar: as
-                // faturas de ciclos futuros continuam pendentes de propósito.
-                const overdueInvoices = (billing?.invoices || []).filter(
-                  (i) => i.due_date && new Date(`${i.due_date}T00:00:00`).getTime() <= todayStart.getTime()
-                );
-                const renewalTotal = overdueInvoices.length
-                  ? overdueInvoices.reduce((sum, i) => sum + Number(i.amount || 0), 0)
-                  : Number(sub.amount || 0);
+                const renewalDate = subscriptionRenewalDate(sub);
+                const billing = billingByGroup[sub.group_id] || null;
+                const openInvoices = billing?.invoices || [];
+                // O valor cobrado na renovação é o da ASSINATURA (é o que o
+                // backend usa). Faturas antigas em aberto não somam no popup.
+                const total = Number(sub.amount || 0);
+                const canPayInvoice = openInvoices.length > 0;
 
-                // Vencimento exibido: a fatura do grupo quando existe, senão a
-                // data de renovação do ciclo (mesma do módulo de domínio).
-                const dueDate = billing?.dueDate || subscriptionRenewalDate(sub);
-                const total = isOverdue
-                  ? renewalTotal
-                  : (billing ? billing.total : Number(sub.amount || 0));
-                const canPay = !!billing?.invoices?.length;
-
-                const accessBadgeClass = accessState === ACCESS_OVERDUE
+                const accessBadgeClass = isOverdue
                   ? 'atrasada'
-                  : accessState === ACCESS_PENDING
+                  : isPending
                     ? 'pendente'
                     : 'ativa';
 
                 return (
                   <div
                     key={sub.id}
-                    className={`billing-sub-card ${isPending ? 'billing-sub-card-pending' : ''}`}
+                    className={`billing-sub-card ${isOverdue ? 'billing-sub-card-overdue' : isPending ? 'billing-sub-card-pending' : ''}`}
                     style={{ '--service-color': sub.service?.color || '#4F46E5' }}
                   >
                     <div className="billing-sub-icon" style={{ backgroundColor: sub.service?.color || '#4F46E5' }}>
@@ -435,33 +418,52 @@ function Billing() {
                       <span className="billing-sub-price">{formatCurrency(sub.amount)}<small>/mês</small></span>
                     </div>
 
+                    {isOverdue && (
+                      <div className="billing-sub-vencida" role="status">
+                        VENCIDA
+                      </div>
+                    )}
+
                     <div className="billing-sub-meta">
                       <span className="billing-sub-due">
                         <Calendar size={13} />
-                        Vencimento <strong>{formatDate(dueDate)}</strong>
+                        Renovação <strong>{formatDate(renewalDate)}</strong>
                       </span>
                       <span className={`status-badge ${accessBadgeClass}`}>
                         {accessLabel}
                       </span>
                     </div>
 
-                    {isPending && (
-                      <div className="billing-sub-pending-box">
+                    {isOverdue && (
+                      <div className="billing-sub-pending-box billing-sub-pending-box-overdue">
                         <span className="billing-sub-pending-label">
-                          {isOverdue
-                            ? (overdueInvoices.length > 1 ? `${overdueInvoices.length} faturas vencidas` : 'Total a pagar')
-                            : (billing?.count > 1 ? `${billing.count} faturas em aberto` : 'Total a pagar')}
+                          {lateDays > 0
+                            ? `Atrasada há ${lateDays} ${lateDays === 1 ? 'dia' : 'dias'}`
+                            : 'Renovação vencida'}
                         </span>
                         <span className="billing-sub-pending-total">{formatCurrency(total)}</span>
-                        {isOverdue ? (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm billing-sub-pay-btn"
-                            onClick={() => openRenewal(sub, renewalTotal)}
-                          >
-                            <Wallet size={14} /> Pagar assinatura
-                          </button>
-                        ) : canPay ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm billing-sub-pay-btn"
+                          onClick={() => openRenewal(sub)}
+                        >
+                          <Wallet size={14} /> Pagar e renovar
+                        </button>
+                        {blocked && (
+                          <span className="billing-sub-pending-note">
+                            Acesso às credenciais bloqueado após 7 dias de atraso.
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {isPending && !isOverdue && (
+                      <div className="billing-sub-pending-box">
+                        <span className="billing-sub-pending-label">Total a pagar</span>
+                        <span className="billing-sub-pending-total">
+                          {formatCurrency(billing?.total || total)}
+                        </span>
+                        {canPayInvoice ? (
                           <button
                             type="button"
                             className="btn btn-primary btn-sm billing-sub-pay-btn"
@@ -477,12 +479,14 @@ function Billing() {
                       </div>
                     )}
 
-                    {/* Aviso de renovação: vence em breve ou já em atraso. */}
-                    {needsRenewalReminder(sub) && (
+                    {/* Aviso de renovação: só para quem ainda está em dia e
+                        perto do vencimento. Atrasada já tem o bloco VENCIDA
+                        acima com o botão de pagamento. */}
+                    {!isOverdue && needsRenewalReminder(sub) && (
                       <RenewalReminderCard
                         subscription={sub}
                         group={sub.group}
-                        onRenew={() => openRenewal(sub, renewalTotal)}
+                        onRenew={() => openRenewal(sub)}
                       />
                     )}
                   </div>
@@ -598,7 +602,7 @@ function Billing() {
             <div className="invoice-modal-header">
               <Wallet size={28} />
               <div>
-                <h3>Escolha como pagar</h3>
+                <h3>{payTarget.mode === 'renewal' ? 'Renovar assinatura' : 'Escolha como pagar'}</h3>
                 <p>
                   {payTarget.subscription?.service?.name || 'Assinatura'} — {formatCurrency(payTarget.billing.total)}
                 </p>
@@ -667,7 +671,7 @@ function Billing() {
               )}
 
               <div className="pay-method-summary">
-                <span>Vencimento</span>
+                <span>{payTarget.mode === 'renewal' ? 'Renovação' : 'Vencimento'}</span>
                 <strong>{formatDate(payTarget.billing.dueDate)}</strong>
                 <span>Total</span>
                 <strong>{formatCurrency(payTarget.billing.total)}</strong>
@@ -680,7 +684,7 @@ function Billing() {
                 disabled={pixLoading || (payMethod === 'card' && !selectedCardId)}
               >
                 {pixLoading ? <Loader2 size={16} className="spinning" /> : payMethod === 'pix' ? <QrCode size={16} /> : <CreditCard size={16} />}
-                Pagar {formatCurrency(payTarget.billing.total)}
+                {payTarget.mode === 'renewal' ? 'Pagar e renovar' : 'Pagar'} {formatCurrency(payTarget.billing.total)}
               </button>
             </div>
           </div>
@@ -697,8 +701,12 @@ function Billing() {
             <div className="invoice-modal-header">
               <QrCode size={28} />
               <div>
-                <h3>Pague via PIX</h3>
-                <p>Fatura #{payingInvoice.id.slice(0, 8).toUpperCase()} — {formatCurrency(payingInvoice.amount)}</p>
+                <h3>{payingInvoice.renewal ? 'Renove via PIX' : 'Pague via PIX'}</h3>
+                <p>
+                  {payingInvoice.renewal
+                    ? `Renovação de ${payingInvoice.service?.name || 'assinatura'}`
+                    : `Fatura #${payingInvoice.id.slice(0, 8).toUpperCase()}`} — {formatCurrency(payingInvoice.amount)}
+                </p>
               </div>
             </div>
             <div className="invoice-modal-body pix-body">
@@ -751,7 +759,7 @@ function Billing() {
             <div className="invoice-modal-header">
               <AlertCircle size={28} style={{ color: '#EF4444' }} />
               <div>
-                <h3>Erro ao gerar PIX</h3>
+                <h3>{payingInvoice.renewal ? 'Erro ao gerar pagamento' : 'Erro ao gerar PIX'}</h3>
                 <p>{pixError}</p>
               </div>
             </div>
@@ -832,6 +840,22 @@ function Billing() {
             </div>
           </div>
         </div>
+      )}
+      {/* Checkout de renovação em popup (ciclo, cupom, PIX/cartão). */}
+      {renewalTarget && (
+        <SubscriptionRenewalModal
+          key={renewalTarget.id}
+          open
+          subscription={renewalTarget}
+          group={renewalTarget.group}
+          amount={Number(renewalTarget.amount || 0)}
+          onClose={() => setRenewalTarget(null)}
+          onPaid={() => {
+            setRenewalTarget(null);
+            fetchPayments();
+            refresh?.();
+          }}
+        />
       )}
     </div>
   );

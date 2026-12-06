@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dispatchNotification } from "../_shared/send-notification.ts";
 import { applySubscriptionLifecycle } from "../_shared/subscriptionLifecycle.ts";
+import { isPastAccessBlock, OVERDUE_GRACE_DAYS, ACCESS_BLOCK_DAYS } from "../_shared/subscription-dates.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,12 +64,11 @@ export default {
 
       // Faturas pendentes que JÁ VENCERAM.
       //
-      // O filtro antigo pegava as vencidas há mais de 5 dias e cancelava a
-      // assinatura ali mesmo. A regra oficial é outra: a assinatura fica
-      // ATRASADA por 7 dias (o grupo continua visível, com card de renovação)
-      // e só depois é cancelada e o usuário é desvinculado. Aqui a fatura
-      // vencida é marcada como failed — o cancelamento é do job de status
-      // (`applySubscriptionLifecycle`, chamado no fim deste job).
+      // A regra oficial é por DATA da assinatura: o acesso às credenciais é
+      // cortado após 7 dias de atraso e a assinatura é cancelada após 15
+      // dias. Este job apenas marca a fatura como failed e aplica a
+      // inadimplência quando o marco de 7 dias já passou; o cancelamento é
+      // do job de status (`applySubscriptionLifecycle`, chamado no fim).
       //
       // O embed `subscription:user_subscriptions!inner(...)` foi removido: a
       // tabela `invoices` NAO tem coluna `subscription_id` nem FK para
@@ -132,6 +132,20 @@ export default {
           continue;
         }
 
+        // 1.6 Os primeiros 7 dias de atraso ainda dão acesso às credenciais.
+        //     Só depois desse marco o membro é penalizado (senha trocada,
+        //     payment_status overdue). A assinatura em si só é cancelada aos
+        //     15 dias, pelo job de status.
+        if (subAtual && !isPastAccessBlock(subAtual, now)) {
+          console.log(
+            `[process-overdue-invoices] fatura ${invoice.id} vencida, mas a assinatura de ` +
+            `user=${userId} group=${groupId} está atrasada há menos de ${ACCESS_BLOCK_DAYS} dias ` +
+            `(vence ${vencimento}). Mantém o acesso até o marco de bloqueio.`,
+          );
+          processed.push(invoice.id);
+          continue;
+        }
+
         // 2. O membro fica inadimplente (grupo visível, credencial bloqueada).
         await supabaseAdmin
           .from("group_members")
@@ -164,7 +178,7 @@ export default {
           action: "update",
           entity_type: "invoice",
           entity_id: invoice.id,
-          description: `Fatura vencida. A assinatura fica atrasada por 7 dias antes de ser cancelada.`,
+          description: `Fatura vencida. O acesso às credenciais é mantido por ${ACCESS_BLOCK_DAYS} dias de atraso; a assinatura é cancelada após ${OVERDUE_GRACE_DAYS}.`,
         });
 
         // 5. Notifica o membro (e o dono do grupo) sobre a renovação
@@ -183,7 +197,7 @@ export default {
         if (audienceIds.length > 0) {
           await dispatchNotification(supabaseAdmin, {
             title: "Renovação em atraso",
-            message: `A renovação do grupo "${group?.name || "grupo"}" está atrasada. Regularize em até 7 dias para não perder o acesso.`,
+            message: `A renovação do grupo "${group?.name || "grupo"}" está atrasada. O acesso às credenciais é bloqueado após ${ACCESS_BLOCK_DAYS} dias e a assinatura é cancelada após ${OVERDUE_GRACE_DAYS} dias.`,
             event_type: "overdue_member_removed",
             metadata: { user_id: userId, group_id: groupId, group_name: group?.name || groupId },
             audience: { type: "users", user_ids: Array.from(new Set(audienceIds)) },
@@ -195,7 +209,7 @@ export default {
         processed.push(invoice.id);
       }
 
-      // 6. Regra de status (ATRASADA / CANCELADA após 7 dias).
+      // 6. Regra de status (ATRASADA / CANCELADA após 15 dias).
       //
       //    Rodar aqui é uma rede de seguranca: se o job de status estiver
       //    atrasado, a regra oficial ainda e aplicada.

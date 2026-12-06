@@ -5,6 +5,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { formatDateBR } from '../lib/dateFormat';
+import { isAccessBlocked, isSubscriptionOverdue, subscriptionRenewalDate } from '../lib/subscriptionAccess';
 import { CYCLE_LABELS, cycleMonths, cycleTotalFromMonthly } from '../lib/subscriptionCycles';
 import AddCardModal from './AddCardModal';
 import './SubscriptionRenewalModal.css';
@@ -249,7 +250,7 @@ export default function SubscriptionRenewalModal({
     setResult(null);
   }, [stopPolling]);
 
-  const startPolling = useCallback((txId) => {
+  const startPolling = useCallback((txId, gatewayUsado) => {
     stopPolling();
     setPolling(true);
     setElapsed(0);
@@ -277,8 +278,13 @@ export default function SubscriptionRenewalModal({
          * por ela e o id da transação é o do MANDATE, não o de uma cobrança
          * avulsa. Consultar o `check-iopay-tx` com esse id não encontra
          * nada — e a renovação ficava "pendente" mesmo com o PIX pago.
+         *
+         * O gateway do POLLING é o que o BACKEND respondeu (`data.gateway`),
+         * não o da assinatura: a renovação por PIX pode sair da IO Pay para a
+         * Woovi (Pix Automático), e o id devolvido é o do mandate da Woovi.
+         * Consultar o `check-iopay-tx` com esse id nunca encontraria nada.
          */
-        const ehWoovi = gateway === 'woovi';
+        const ehWoovi = gatewayUsado === 'woovi';
         const endpoint = ehWoovi ? 'check-woovi-tx' : 'check-iopay-tx';
         const payload = ehWoovi
           ? { transaction_id: txId }
@@ -332,7 +338,7 @@ export default function SubscriptionRenewalModal({
         console.error('[Renovação] Erro no polling:', e);
       }
     }, POLL_INTERVAL);
-  }, [subscription, user, stopPolling, handleSuccess, gateway]);
+  }, [subscription, user, stopPolling, handleSuccess]);
 
   const handlePay = async () => {
     if (!subscription || !user) return;
@@ -380,13 +386,13 @@ export default function SubscriptionRenewalModal({
           throw new Error('Resposta sem dados do PIX.');
         }
         setResult(data);
-        startPolling(data.transaction_id);
+        startPolling(data.transaction_id, data.gateway || gateway);
       } else {
         setResult({ ...data, is_card: true });
         if (data.status === 'paid' || data.status === 'approved') {
           handleSuccess();
         } else {
-          startPolling(data.transaction_id);
+          startPolling(data.transaction_id, data.gateway || gateway);
         }
       }
     } catch (err) {
@@ -593,10 +599,17 @@ export default function SubscriptionRenewalModal({
                       Sua assinatura está cancelada. O acesso às credenciais fica bloqueado
                       até a reativação.
                     </>
+                  ) : isSubscriptionOverdue(subscription) ? (
+                    <>
+                      A renovação venceu em {formatDate(subscriptionRenewalDate(subscription))}.
+                      {isAccessBlocked(subscription)
+                        ? ' O acesso às credenciais está bloqueado até a regularização.'
+                        : ' Regularize para não perder o acesso — ele é bloqueado após 7 dias de atraso.'}
+                    </>
                   ) : (
                     <>
-                      A renovação venceu em {formatDate(subscription.next_charge_at || subscription.expires_at)}.
-                      O acesso às credenciais fica bloqueado até a regularização.
+                      Sua assinatura renova em {formatDate(subscriptionRenewalDate(subscription))}.
+                      Renove agora para não perder o acesso.
                     </>
                   )}
                 </span>

@@ -19,13 +19,15 @@
  * A REGRA (a mesma do `src/lib/subscriptionAccess.js` do front)
  * ----------------------------------------------------------
  *   ATIVA      vencimento > agora
- *   ATRASADA   vencimento <= agora e ainda dentro da carência de 7 dias
- *   CANCELADA  passou da carência de 7 dias
+ *   ATRASADA   vencimento <= agora e ainda dentro da carência de 15 dias
+ *   CANCELADA  passou da carência de 15 dias
  *
  * Enquanto a assinatura está "em vigor" (ativa OU dentro da carência), o
  * acesso é da pessoa: nenhum evento periférico pode desvincular ela.
  * Passou da carência, quem desvincula é o job de status
  * (`update-subscription-statuses`), pela data — e não um evento aleatório.
+ * (O acesso às credenciais é cortado antes, aos 7 dias de atraso; mas o
+ * vínculo com o grupo só termina aos 15.)
  */
 
 import { renewalDueAt, OVERDUE_GRACE_DAYS, DAY_MS } from "./subscription-dates.ts";
@@ -58,7 +60,8 @@ export function assinaturaEmVigor(sub: any, now = new Date()): boolean {
   if (!due) return status === "active";
 
   // Vencimento ainda não passou → ativa. Passou, mas dentro da carência de
-  // 7 dias → atrasada (o grupo continua visível; o acesso às credenciais, não).
+  // 15 dias → atrasada (o grupo continua visível; as credenciais são cortadas
+  // depois de 7 dias).
   return due.getTime() + OVERDUE_GRACE_DAYS * DAY_MS >= now.getTime();
 }
 

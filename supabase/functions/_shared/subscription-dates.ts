@@ -19,9 +19,17 @@
  * como "data de vencimento" encurtaria a carência de quem teve cartão
  * recusado. Legado (sem `renewal_due_at`) cai para `next_charge_at` e depois
  * `expires_at`.
+ *
+ * A carência tem dois marcos:
+ *   - 7 dias de atraso  → acesso às credenciais bloqueado;
+ *   - 15 dias de atraso → assinatura cancelada e usuário desvinculado.
  */
 
-export const OVERDUE_GRACE_DAYS = 7;
+/** Dias de carência após o vencimento antes de cancelar a assinatura. */
+export const OVERDUE_GRACE_DAYS = 15;
+
+/** Dias de atraso tolerados com acesso às credenciais. */
+export const ACCESS_BLOCK_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -51,7 +59,16 @@ export function isOverdue(sub: any, now = new Date()): boolean {
   return due.getTime() < now.getTime();
 }
 
-/** A carência de 7 dias acabou? Aí a assinatura é cancelada. */
+/** O atraso passou de 7 dias? Aí o acesso às credenciais é bloqueado. */
+export function isPastAccessBlock(sub: any, now = new Date()): boolean {
+  if (!sub) return true;
+  if (sub.status === "cancelled" || sub.status === "inactive") return true;
+  const due = renewalDueAt(sub);
+  if (!due) return false;
+  return due.getTime() + ACCESS_BLOCK_DAYS * DAY_MS < now.getTime();
+}
+
+/** A carência de 15 dias acabou? Aí a assinatura é cancelada. */
 export function isPastGrace(sub: any, now = new Date()): boolean {
   if (!sub) return false;
   if (sub.status === "cancelled" || sub.status === "inactive") return true;

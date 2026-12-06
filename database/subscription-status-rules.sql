@@ -13,13 +13,14 @@
 --    "atrasado" três dias antes do fim da carência. `renewal_due_at` não é
 --    mexida nos retries: só quando o pagamento entra (data + ciclo).
 --
--- 2) A carência passa a ser de 7 DIAS (antes eram 3 meses no job de status
---    e 5 dias no job de faturas):
+-- 2) A carência passa a ser de 15 DIAS (antes eram 3 meses no job de status
+--    e 5 dias no job de faturas). O acesso às credenciais é cortado antes,
+--    aos 7 dias de atraso:
 --
 --      ATIVA      vencimento > agora
---      ATRASADA   vencimento <= agora e ainda dentro da carência de 7 dias
---                 (grupo continua visível; acesso às credenciais bloqueado;
---                  aparece o card de renovação com botão de pagamento)
+--      ATRASADA   vencimento <= agora e ainda dentro da carência de 15 dias
+--                 (grupo continua visível; acesso às credenciais bloqueado
+--                  após 7 dias; aparece o card de renovação com pagamento)
 --      CANCELADA  passou da carência: assinatura cancelada, usuário
 --                 desvinculado do grupo, cobranças agendadas canceladas.
 --                 Só aparece no histórico de assinaturas.
@@ -52,7 +53,7 @@ ALTER TABLE public.user_subscriptions
   ADD COLUMN IF NOT EXISTS renewal_due_at TIMESTAMPTZ;
 
 COMMENT ON COLUMN public.user_subscriptions.renewal_due_at IS
-  'Vencimento do ciclo pago (data + ciclo). Fonte da verdade da regra de status: ATRASADA apos o vencimento, CANCELADA apos 7 dias de carencia. Nao muda a cada retry de cobranca.';
+  'Vencimento do ciclo pago (data + ciclo). Fonte da verdade da regra de status: ATRASADA apos o vencimento, acesso bloqueado apos 7 dias, CANCELADA apos 15 dias de carencia. Nao muda a cada retry de cobranca.';
 
 -- ----------------------------------------------------------------------------
 -- 2) Backfill
@@ -61,7 +62,7 @@ COMMENT ON COLUMN public.user_subscriptions.renewal_due_at IS
 --    (ou, na falta dele, o `expires_at`). Canceladas nao precisam: a regra ja
 --    as considera terminais.
 --
---    Para as que estao VENCIDAS ha mais de 7 dias, o proprio job de status
+--    Para as que estao VENCIDAS ha mais de 15 dias, o proprio job de status
 --    (update-subscription-statuses) faz o cancelamento na proxima execucao.
 -- ----------------------------------------------------------------------------
 UPDATE public.user_subscriptions
@@ -76,7 +77,7 @@ UPDATE public.user_subscriptions
 --    O `expired` legado significava "atrasada" (o job de faturas gravava
 --    isso). Agora ele e normalizado para 'active' + membro 'overdue' pelo job
 --    de status, que passa a medir a carencia pela data. Esta UPDATE so
---    normaliza o que JA passou da carencia de 7 dias: vira 'cancelled'.
+--    normaliza o que JA passou da carencia de 15 dias: vira 'cancelled'.
 -- ----------------------------------------------------------------------------
 UPDATE public.user_subscriptions
    SET status = 'cancelled',
@@ -84,7 +85,7 @@ UPDATE public.user_subscriptions
        updated_at = NOW()
  WHERE status IN ('active', 'expired')
    AND renewal_due_at IS NOT NULL
-   AND renewal_due_at + INTERVAL '7 days' < NOW();
+   AND renewal_due_at + INTERVAL '15 days' < NOW();
 
 -- O membro sai do grupo (desvincula) e as cobrancas agendadas sao canceladas.
 UPDATE public.group_members gm
@@ -142,7 +143,7 @@ COMMIT;
 --     WHEN status = 'cancelled' THEN 'cancelada'
 --     WHEN renewal_due_at IS NULL THEN 'sem_data'
 --     WHEN renewal_due_at > NOW() THEN 'ativa'
---     WHEN renewal_due_at + INTERVAL '7 days' > NOW() THEN 'atrasada'
+--     WHEN renewal_due_at + INTERVAL '15 days' > NOW() THEN 'atrasada'
 --     ELSE 'vencida_7d (sera cancelada pelo job)'
 --   END AS situacao,
 --   count(*)

@@ -52,7 +52,7 @@ export const LISTED_STATUSES = ['active', 'expired', 'pending'];
  * Status terminal: cancelada de verdade.
  *
  * 'inactive' é o legado de "inativa" — também terminal. Já o 'expired' NÃO
- * entra aqui: ele significa "atrasada" enquanto a carência de 7 dias não
+ * entra aqui: ele significa "atrasada" enquanto a carência de 15 dias não
  * vence (e a pessoa ainda pode renovar), então aparece em "Atenção", não em
  * "Canceladas".
  */

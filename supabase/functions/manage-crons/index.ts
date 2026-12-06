@@ -35,7 +35,7 @@ const CRON_META: Record<string, { description: string; type: string; schedule: s
     description: "E-mails de ciclo de vida - boas-vindas, lembrete de renovação e aviso de atraso",
     type: "email",
     schedule: "0 12 * * *",
-    fullDescription: "Executa todo dia às 09h BRT. Envia os e-mails automáticos do cliente: (1) boas-vindas de quem se cadastrou e ainda não recebeu, (2) lembrete de renovação para as assinaturas que vencem nos próximos dias, (3) aviso de atraso para as que venceram e ainda estão dentro da carência de 7 dias. Cada evento tem trava de duplicidade (dedup_key), então rodar duas vezes não manda o mesmo e-mail duas vezes.",
+    fullDescription: "Executa todo dia às 09h BRT. Envia os e-mails automáticos do cliente: (1) boas-vindas de quem se cadastrou e ainda não recebeu, (2) lembrete de renovação para as assinaturas que vencem nos próximos dias, (3) aviso de atraso para as que venceram e ainda estão dentro da carência de 15 dias (o acesso às credenciais é cortado aos 7). Cada evento tem trava de duplicidade (dedup_key), então rodar duas vezes não manda o mesmo e-mail duas vezes.",
   },
   "reconcile-payments": {
     description: "Reconciliação de pagamentos - libera quem pagou e não entrou no grupo",
