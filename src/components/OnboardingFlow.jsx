@@ -488,6 +488,7 @@ export default function OnboardingFlow({ onFinished }) {
 
     try {
       await persistProgress(null);
+      console.log('Onboarding: persistProgress concluído', { userId: profile.id, step: null });
 
       // A flag vai por último: se algo acima falhar, o gate abre de novo
       // em vez de marcar o onboarding como concluído sem estar.
@@ -508,7 +509,7 @@ export default function OnboardingFlow({ onFinished }) {
       onFinished?.();
     } catch (err) {
       console.error('Onboarding: falha ao salvar', err);
-      setError('Não foi possível salvar suas respostas. Tente novamente.');
+      setError(err?.message || err?.error?.message || 'Não foi possível salvar suas respostas. Tente novamente.');
     } finally {
       setUploading(false);
     }
