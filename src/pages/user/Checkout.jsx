@@ -248,8 +248,9 @@ function CampoCpf({ valor, onChange, erro }) {
         aria-invalid={erro ? 'true' : 'false'}
       />
       <p className="checkout-cpf-hint">
-        O Pix Automático precisa do CPF: é ele que amarra a assinatura recorrente à sua conta.
-        Ele fica salvo no seu perfil — na próxima compra não perguntamos de novo.
+        Para fazer o Pix recorrente, precisamos do seu CPF. Informe seu CPF para
+        continuar e gerar o Pix. Ele fica salvo no seu perfil — na próxima compra
+        não perguntamos de novo.
       </p>
       {erro && (
         <p className="checkout-cpf-erro">
@@ -304,7 +305,8 @@ function CheckoutPagina({ variante }) {
   const [cpfValor, setCpfValor] = useState('');
   const [cpfPedido, setCpfPedido] = useState(false);
   const [cpfErro, setCpfErro] = useState('');
-  const [cpfStatus, setCpfStatus] = useState(null);
+  // undefined = ainda consultando · null = não deu para consultar · objeto = resposta
+  const [cpfStatus, setCpfStatus] = useState(undefined);
   const [remoteGroup, setRemoteGroup] = useState(undefined);
   const [memberStatus, setMemberStatus] = useState(null);
   // A consulta do vínculo com o grupo terminou? Sem isso não dá para saber
@@ -573,7 +575,7 @@ function CheckoutPagina({ variante }) {
   useEffect(() => {
     if (!user || !cfgGateway.carregado) return;
     if (!pixNaWoovi) {
-      setCpfStatus(null);
+      setCpfStatus(undefined);
       return;
     }
     let cancelado = false;
@@ -582,22 +584,30 @@ function CheckoutPagina({ variante }) {
         const { data, error } = await supabase.rpc('meu_cpf_status');
         if (cancelado) return;
         if (error) {
-          // Sem o status, o campo só aparece se o backend pedir (cpfPedido).
+          // Sem o status não dá para saber se há CPF no perfil: mostra o
+          // campo (é melhor pedir do que deixar a pessoa sem o PIX).
           console.warn('[Checkout] status do CPF indisponível:', error.message);
+          setCpfStatus(null);
           return;
         }
         setCpfStatus(data);
       } catch (e) {
+        if (cancelado) return;
         console.warn('[Checkout] status do CPF indisponível:', e?.message);
+        setCpfStatus(null);
       }
     })();
     return () => { cancelado = true; };
   }, [user, cfgGateway.carregado, pixNaWoovi]);
 
   // O campo de CPF aparece quando o Pix Automático precisa dele e ele NÃO
-  // está no perfil — ou quando o backend pediu explicitamente.
+  // está no perfil — ou quando o backend pediu explicitamente. Enquanto o
+  // status não chegou, não aparece; se a consulta falhou (null), aparece.
   const cpfJaCadastrado = cpfStatus?.cadastrado === true;
-  const mostrarCampoCpf = cpfPedido || (pixNaWoovi && cpfStatus?.cadastrado === false);
+  const mostrarCampoCpf = cpfPedido || (pixNaWoovi && cpfStatus !== undefined && !cpfJaCadastrado);
+  // O botão de gerar o PIX fica bloqueado sem um CPF válido quando o campo
+  // está em cima da mesa.
+  const cpfBloqueiaPagamento = mostrarCampoCpf && !cpfValido(cpfValor);
   // Auto-apply testimonial reward if available
   useEffect(() => {
     if (!user || !details?.group) return;
@@ -841,7 +851,8 @@ function CheckoutPagina({ variante }) {
     if (data?.code === 'cpf_required') {
       setCpfPedido(true);
       setCpfErro('');
-      return data.error || 'Informe o seu CPF para gerar o PIX recorrente.';
+      return data.error
+        || 'Para fazer o Pix recorrente, precisamos do seu CPF. Informe seu CPF para continuar e gerar o Pix.';
     }
     if (typeof data?.details === 'string') return data.details;
     if (typeof data?.error === 'string') return data.error;
@@ -856,7 +867,9 @@ function CheckoutPagina({ variante }) {
   const cpfPronto = () => {
     if (!mostrarCampoCpf) return true;
     if (!soDigitos(cpfValor)) {
-      setCpfErro('Informe o seu CPF para gerar o PIX recorrente.');
+      setCpfErro(
+        'Para fazer o Pix recorrente, precisamos do seu CPF. Informe seu CPF para continuar e gerar o Pix.',
+      );
       return false;
     }
     if (!cpfValido(cpfValor)) {
@@ -2828,7 +2841,7 @@ function CheckoutPagina({ variante }) {
                             erro={cpfErro}
                           />
                         )}
-                        <button className="btn btn-primary btn-full btn-lg" onClick={() => iniciarPagamento()} disabled={processing}>
+                        <button className="btn btn-primary btn-full btn-lg" onClick={() => iniciarPagamento()} disabled={processing || cpfBloqueiaPagamento}>
                           {processing ? (<><Loader2 size={18} className="spin" /> Processando...</>) : (
                             paymentMethod === 'pix'
                               ? (<><QrCode size={18} /> Gerar PIX — {formatCurrency(valorCobrado)}</>)
@@ -3176,7 +3189,7 @@ function CheckoutPagina({ variante }) {
                             erro={cpfErro}
                           />
                         )}
-                        <button className="btn btn-primary btn-full btn-lg" onClick={() => iniciarPagamento()} disabled={processing}>
+                        <button className="btn btn-primary btn-full btn-lg" onClick={() => iniciarPagamento()} disabled={processing || cpfBloqueiaPagamento}>
                           {processing ? (<><Loader2 size={18} className="spin" /> Processando...</>) : (
                             paymentMethod === 'pix'
                               ? (<><QrCode size={18} /> Gerar PIX — {formatCurrency(valorCobrado)}</>)

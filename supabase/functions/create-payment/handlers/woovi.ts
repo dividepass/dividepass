@@ -316,8 +316,8 @@ export default async function handleWoovi(req: Request, ctx: HandlerContext) {
     return json(
       {
         error:
-          "Para o Pix Automático a Woovi precisa do CPF do pagador. " +
-          "Informe o seu CPF abaixo para gerar o PIX recorrente.",
+          "Para fazer o Pix recorrente, precisamos do seu CPF. " +
+          "Informe seu CPF para continuar e gerar o Pix.",
         code: "cpf_required",
         field: "cpf",
       },
@@ -716,6 +716,22 @@ export default async function handleWoovi(req: Request, ctx: HandlerContext) {
   // `qrCodeImage`). O mandate do Pix Automático vem só com o código EMV — o
   // QR dele é gerado no browser a partir desse código.
   const paymentQrUrl = isCombined ? chargeArtifact!.qrCodeImage : chargeArtifact?.qrCodeImage || null;
+
+  // Um PIX sem código para pagar NÃO é sucesso: o checkout não teria QR nem
+  // copia-e-cola, e o cliente ficaria sem caminho para pagar. Devolver 5xx é
+  // o que aciona o FAILOVER do create-payment para o gateway secundário
+  // (`gateway_failover_pix`) em vez de mostrar uma tela vazia.
+  if (!paymentBrCode) {
+    await logAttempt("failed", paymentArtifactId, {}, "Nenhum código PIX foi gerado");
+    return json(
+      {
+        error: "A Woovi não conseguiu gerar o PIX desta cobrança. Tente novamente.",
+        code: "woovi_pix_not_generated",
+      },
+      corsHeaders,
+      502,
+    );
+  }
 
   const storedAmount = cycleAmount;
   const storedOriginalAmount = subscriptionAmount;

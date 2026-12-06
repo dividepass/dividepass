@@ -354,6 +354,27 @@ export default {
         const resposta = await executarGateway(gatewayParaUsar, req, ctx);
 
         if (resposta.ok) {
+          // Um "sucesso" SEM código PIX não serve: o checkout ficaria sem QR
+          // e sem copia-e-cola, e o cliente sem caminho para pagar. Vale como
+          // falha técnica e a fila segue para o próximo gateway.
+          if (metodoPagamento === "pix") {
+            const corpo = await corpoDaResposta(resposta);
+            const temPix = !!(corpo?.pix_copy_paste || corpo?.pix_qrcode_url || corpo?.pix_qrcode);
+            if (!temPix) {
+              ultimaFalha = `o gateway ${gatewayParaUsar} respondeu sucesso sem código PIX`;
+              console.error(`[create-payment] ${ultimaFalha}`);
+              ultimaResposta = new Response(
+                JSON.stringify({
+                  error: "O gateway não gerou o código PIX. Tente novamente.",
+                  code: "pix_not_generated",
+                  gateway: gatewayParaUsar,
+                }),
+                { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+              );
+              continue;
+            }
+          }
+
           if (gatewayParaUsar !== gateway) {
             console.log(
               `[create-payment] FAILOVER: ${gateway} falhou, cobranca feita no ${gatewayParaUsar}`,
