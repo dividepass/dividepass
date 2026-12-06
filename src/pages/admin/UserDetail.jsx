@@ -1517,10 +1517,13 @@ function OnboardingAnswers({ userId, completedAt }) {
 
   const share = interests.filter((i) => i.kind === 'share');
   const join = interests.filter((i) => i.kind === 'join');
+  // Fluxo atual: uma única pergunta de interesse no passo 2.
+  const interested = interests.filter((i) => i.kind === 'interested');
 
   const lookup = buildServiceLookup(services);
   const shareGroups = groupPlatformsByCategory(share, lookup);
   const joinGroups = groupPlatformsByCategory(join, lookup);
+  const interestedGroups = groupPlatformsByCategory(interested, lookup);
 
   const intentStep = ONBOARDING_STEPS.find((s) => s.column === 'group_intent');
   const intentLabel = profile.group_intent
@@ -1567,6 +1570,12 @@ function OnboardingAnswers({ userId, completedAt }) {
       label: 'Pessoas indicadas',
       value: invites.length,
       icon: <Users size={18} />,
+      tone: 'green',
+    },
+    {
+      label: 'Serviços de interesse',
+      value: interested.length,
+      icon: <Layers size={18} />,
       tone: 'green',
     },
     {
@@ -1686,17 +1695,18 @@ function OnboardingAnswers({ userId, completedAt }) {
           </div>
         </div>
 
-        {/* A resposta aberta — a última pergunta do onboarding. */}
+        {/* O comentário livre do passo 3. */}
         {profile.expectations && (
           <div className="chart-card ob-open-card">
             <div className="chart-header">
-              <h3>O que a pessoa espera da plataforma</h3>
-              <span className="chart-total">última pergunta</span>
+              <h3>Comentário do onboarding</h3>
+              <span className="chart-total">passo 3</span>
             </div>
             <p className="ob-open-text">“{profile.expectations}”</p>
           </div>
         )}
 
+        {cartaoPlataformas('Tem interesse', interestedGroups, interested.length, false)}
         {cartaoPlataformas('Quer criar grupo', shareGroups, share.length, false)}
         {cartaoPlataformas('Quer entrar em grupo', joinGroups, join.length, true)}
 

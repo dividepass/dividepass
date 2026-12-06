@@ -11,9 +11,9 @@ import './AvatarGate.css';
  * Regra: `users.avatar_url` vazio = ainda não escolheu. Depois de escolhido
  * (foto ou avatar pronto), o gate nunca mais aparece para aquela pessoa.
  *
- * Enquanto o onboarding está em andamento o gate NÃO aparece: a própria
- * tela de onboarding já resolve o avatar, e dois modais empilhados
- * disputariam a tela (o mesmo cuidado do PwaInstallGate).
+ * Enquanto o onboarding está em andamento o gate NÃO aparece: o onboarding
+ * é a primeira experiência e não pode dividir a tela com outro modal (o
+ * mesmo cuidado do PwaInstallGate). O avatar é pedido depois, no painel.
  */
 export default function AvatarGate() {
   const { user, profile, refreshProfile } = useAuth();

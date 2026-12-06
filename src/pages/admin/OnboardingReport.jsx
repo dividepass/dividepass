@@ -31,8 +31,8 @@ const SCALAR_QUESTIONS = ONBOARDING_STEPS.filter((s) => s.type === 'single' && s
    aparece logo abaixo, então aqui cabe só o substantivo. */
 const ANSWER_CHIP_LABEL = {
   group_intent: 'Criar ou entrar',
-  main_barrier: 'Maior barreira',
-  expectations: 'O que espera da plataforma',
+  main_barrier: 'Maior dificuldade',
+  expectations: 'Comentário',
 };
 
 /* Mensagem de WhatsApp para o lead: o texto é o do dono, com os campos
@@ -184,8 +184,8 @@ export default function OnboardingReport() {
   const interestsByUser = useMemo(() => {
     const map = {};
     for (const i of interests) {
-      map[i.user_id] = map[i.user_id] || { share: [], join: [] };
-      map[i.user_id][i.kind]?.push(i);
+      map[i.user_id] = map[i.user_id] || {};
+      (map[i.user_id][i.kind] = map[i.user_id][i.kind] || []).push(i);
     }
     return map;
   }, [interests]);
@@ -225,9 +225,9 @@ export default function OnboardingReport() {
     return out;
   }, [rows]);
 
-  /* As respostas abertas ("o que você espera encontrar na plataforma?") não
-     são distribuição — cada texto é uma frase diferente. Viram uma lista
-     para o time ler, da mais recente para a mais antiga. */
+  /* O comentário livre do passo 3 não é distribuição — cada texto é uma
+     frase diferente. Vira uma lista para o time ler, da mais recente para
+     a mais antiga. */
   const openAnswers = useMemo(() => {
     const list = rows
       .map((row) => ({
@@ -312,8 +312,12 @@ export default function OnboardingReport() {
       // mesma plataforma e não podem virar duas barras.
       const key = svc?.name || i.platform_name;
 
-      const stepId = stepByKind[i.kind];
-      if (!stepId) continue; // dado do questionário antigo, sem pergunta equivalente
+      /* O fluxo antigo gravava 'share'/'join'/'current' em perguntas
+         separadas. Elas não existem mais, mas a resposta continua sendo
+         sinal de interesse no mesmo serviço: cai no card da pergunta única
+         em vez de sumir do relatório. */
+      const stepId = stepByKind[i.kind] || INTEREST_QUESTIONS[0]?.id;
+      if (!stepId) continue;
 
       const bucket = buckets[stepId];
       const cur = bucket.get(key) || {
@@ -366,13 +370,12 @@ export default function OnboardingReport() {
 
     const list = rows.filter((r) => {
       if (!q) return true;
-      const mine = interestsByUser[r.id] || { share: [], join: [] };
+      const mine = interestsByUser[r.id] || {};
       const haystack = [
         r.name,
         r.email,
         r.answers?.expectations,
-        ...mine.join.map((i) => i.platform_name),
-        ...mine.share.map((i) => i.platform_name),
+        ...Object.values(mine).flat().map((i) => i.platform_name),
         ...(r.invites || []).map((iv) => iv.name),
       ]
         .filter(Boolean)
@@ -385,7 +388,7 @@ export default function OnboardingReport() {
     if (sort === 'name') {
       sorted.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
     } else if (sort === 'platforms') {
-      const count = (r) => (interestsByUser[r.id]?.join || []).length;
+      const count = (r) => Object.values(interestsByUser[r.id] || {}).flat().length;
       sorted.sort((a, b) => count(b) - count(a));
     } else {
       const when = (r) => new Date(r.answers?.created_at || r.created_at || 0).getTime();
@@ -616,15 +619,15 @@ export default function OnboardingReport() {
               {openAnswers.length > 0 && (
                 <div className="chart-card ob-open-card">
                   <div className="chart-header">
-                    <h3>O que as pessoas esperam da plataforma</h3>
+                    <h3>Comentários do onboarding</h3>
                     <span className="chart-total">
                       {openAnswers.length} resposta{openAnswers.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                   <p className="ob-open-intro">
-                    A última pergunta do onboarding é aberta. Cada texto abaixo foi
-                    escrito por uma pessoa — é a leitura mais honesta do que o
-                    produto precisa entregar.
+                    No último passo a pessoa pode deixar um comentário livre. Cada
+                    texto abaixo foi escrito por uma pessoa — é a leitura mais
+                    honesta do que o produto precisa entregar.
                   </p>
                   <ul className="ob-open-list">
                     {openAnswers.map((a) => (
@@ -740,9 +743,11 @@ export default function OnboardingReport() {
                   {filtered.map((row) => {
                     const toShare = interestsByUser[row.id]?.share || [];
                     const toJoin = interestsByUser[row.id]?.join || [];
+                    const toInterest = interestsByUser[row.id]?.interested || [];
                     const open = expanded === row.id;
                     const wanted = groupByCategory(toShare);
                     const used = groupByCategory(toJoin);
+                    const interestedGroups = groupByCategory(toInterest);
 
                     const chips = [];
                     const intentStep = ONBOARDING_STEPS.find((s) => s.column === 'group_intent');
@@ -787,7 +792,7 @@ export default function OnboardingReport() {
                        ela quer CRIAR vêm primeiro — é onde a gente pode
                        abrir um grupo agora. */
                     const quer = wanted.flatMap((g) => g.items.map((p) => p.name));
-                    const usa = used.flatMap((g) => g.items.map((p) => p.name));
+                    const usa = [...used, ...interestedGroups].flatMap((g) => g.items.map((p) => p.name));
                     const plataformas = quer.length ? quer : usa;
                     const waHref = buildLeadWhatsappUrl(row.phone, row.name, plataformas);
 
@@ -843,8 +848,34 @@ export default function OnboardingReport() {
                           </div>
                         )}
 
-                        {(wanted.length > 0 || used.length > 0) && (
+                        {(wanted.length > 0 || used.length > 0 || interestedGroups.length > 0) && (
                           <div className="ob-response-groups">
+                            {interestedGroups.length > 0 && (
+                              <div className="ob-group-block">
+                                <span className="ob-group-title">Tem interesse</span>
+                                {interestedGroups.map((g) => (
+                                  <div className="ob-platform-group" key={g.key}>
+                                    <span className="ob-platform-group-label">{g.label}</span>
+                                    <div className="ob-platform-list">
+                                      {g.items.map((p) => (
+                                        <span className="ob-platform-chip" key={p.name}>
+                                          {p.icon ? (
+                                            <img src={p.icon} alt="" />
+                                          ) : (
+                                            <span className="ob-platform-initial" style={{ background: p.color || '#4F46E5' }}>
+                                              {p.name.charAt(0)}
+                                            </span>
+                                          )}
+                                          {p.name}
+                                          {p.custom && <em className="ob-custom-tag">outra</em>}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
                             {wanted.length > 0 && (
                               <div className="ob-group-block">
                                 <span className="ob-group-title">Quer criar grupo</span>
@@ -936,7 +967,7 @@ export default function OnboardingReport() {
                             {row.answers?.expectations && (
                               <div className="ob-detail-item is-wide">
                                 <span className="ob-detail-q">
-                                  O que espera encontrar na plataforma?
+                                  Comentário extra
                                 </span>
                                 <span className="ob-detail-a ob-detail-quote">
                                   “{row.answers.expectations}”

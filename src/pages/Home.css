@@ -335,6 +335,45 @@
   }
 }
 
+/* "Entrar" do hero: a MESMA altura e largura visual do CTA de cadastro,
+   mas sem gradiente nem pulso. Quem já tem conta acha o botão rápido e o
+   cadastro continua sendo o destaque. */
+.btn.btn-hero-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.15rem 1.7rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  border-radius: 1.15rem;
+  border: 1px solid rgba(168, 85, 247, 0.5);
+  background: rgba(168, 85, 247, 0.1);
+  color: var(--home-text);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.btn.btn-hero-login:hover {
+  border-color: #A855F7;
+  background: rgba(168, 85, 247, 0.18);
+  color: #E9D5FF;
+  transform: translateY(-2px);
+}
+
+[data-theme="light"] .btn.btn-hero-login {
+  border-color: rgba(124, 58, 237, 0.4);
+  background: rgba(124, 58, 237, 0.06);
+  color: #5B21B6;
+}
+
+[data-theme="light"] .btn.btn-hero-login:hover {
+  border-color: #7C3AED;
+  background: rgba(124, 58, 237, 0.12);
+  color: #6D28D9;
+}
+
 /* Hero */
 .hero {
   position: relative;
@@ -376,11 +415,24 @@
 
 .hero-buttons {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 0.75rem;
   justify-content: center;
   margin-bottom: 1.5rem;
   animation: fadeInUp 0.6s ease 0.3s both;
+}
+
+/* Criar conta + Entrar lado a lado no desktop; empilhados no celular
+   (regra no @media). O grupo existe para o "Entrar" ficar sempre junto do
+   CTA principal, em vez de perdido no fim da tela. */
+.hero-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 /* Selo de prova social: mostra gente real que entrou neste mês */
@@ -445,6 +497,21 @@
 .hero-proof-text strong {
   color: var(--home-text);
   font-weight: 700;
+}
+
+/* No celular a frase longa quebrava em duas linhas dentro da pílula. A
+   versão compacta ("20 entraram neste mês") cabe numa linha só, sem perder
+   o número nem o "neste mês". */
+.hero-proof-compact { display: none; }
+
+@media (max-width: 480px) {
+  .hero-proof-full { display: none; }
+  .hero-proof-compact { display: inline; }
+  .hero-proof-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* ── SplitDemo: a assinatura visual da conta dividida ─────────────── */
@@ -2246,8 +2313,24 @@
     display: none !important;
   }
 
+  /* No celular o menu escondia o "Entrar" atrás do hambúrguer e quem já tinha
+     conta não achava o caminho de volta. Ele fica visível ao lado do menu,
+     em versão compacta: é o segundo botão da tela, nunca o principal. */
   .navbar-login-btn {
-    display: none !important;
+    display: inline-flex !important;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    border-radius: 999px;
+    border-color: rgba(168, 85, 247, 0.55);
+    background: rgba(168, 85, 247, 0.08);
+    color: var(--home-text);
+  }
+
+  [data-theme="light"] .navbar-login-btn {
+    border-color: rgba(124, 58, 237, 0.45);
+    background: rgba(124, 58, 237, 0.06);
+    color: #5B21B6;
   }
 
   .navbar-actions .theme-toggle,
@@ -2395,12 +2478,17 @@
   }
 
   .hero-buttons {
-    flex-direction: column;
     width: 100%;
     margin-bottom: 1.5rem;
   }
 
-  .hero-buttons .btn {
+  .hero-cta-row {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hero-cta-row .btn,
+  .hero-buttons > .btn {
     width: 100%;
   }
 

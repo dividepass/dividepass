@@ -6,6 +6,55 @@ import './PlatformPicker.css';
 
 const NONE = '__nenhuma__';
 
+/* Rótulo curto das categorias nos chips do modo cartões. O catálogo do
+   admin usa os nomes completos; no onboarding o chip precisa caber em uma
+   linha ("IA" em vez de "Inteligência artificial"). */
+const CHIP_LABEL = {
+  streaming: 'Streaming',
+  musica: 'Música',
+  ia: 'IA',
+  produtividade: 'Produtividade',
+  cursos: 'Educação',
+  saude: 'Saúde',
+  ferramentas: 'Ferramentas',
+  leitura: 'Leitura',
+  games: 'Games',
+  seguranca: 'Segurança',
+};
+
+const chipLabel = (category) => CHIP_LABEL[category] || categoryLabel(category);
+
+/**
+ * Logo do cartão: imagem da plataforma, emoji do catálogo ou inicial.
+ * Se a URL da imagem estiver quebrada cai para o emoji/inicial em vez de
+ * mostrar o ícone de imagem quebrada (mesmo tratamento do ServiceLogo).
+ */
+function CardLogo({ platform }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = platform.icon_url && !failed;
+
+  if (showImage) {
+    return (
+      <img
+        src={platform.icon_url}
+        alt=""
+        className="platform-card-logo"
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <span
+      className="platform-card-logo is-initial"
+      style={{ background: platform.color || '#4F46E5' }}
+    >
+      {platform.icon || platform.name?.charAt(0)}
+    </span>
+  );
+}
+
 /**
  * Grade de seleção de plataformas, carregada de streaming_services por
  * categoria.
@@ -18,6 +67,9 @@ const NONE = '__nenhuma__';
  *   rolagem até o serviço é o que mais cansa, então o filtro por nome é
  *   obrigatório nesse caso.
  * - groupByCategory: separa os serviços por categoria, em blocos com título.
+ * - cardGrid: desenha cada serviço como CARTÃO (logo, nome, categoria) com
+ *   chips de categoria no topo. É o visual do passo 2 do onboarding; sem
+ *   ele o componente continua em pills, como antes.
  */
 export default function PlatformPicker({
   categories = [],
@@ -28,6 +80,7 @@ export default function PlatformPicker({
   showCustomOption = false,
   searchable = false,
   groupByCategory = false,
+  cardGrid = false,
   onToggle,
   onCustomInputChange,
   onAddCustom,
@@ -38,6 +91,7 @@ export default function PlatformPicker({
   const [platforms, setPlatforms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState('all');
 
   // Serializado para comparar por valor: o array de categorias vem de
   // constante e muda de referência a cada render.
@@ -53,7 +107,7 @@ export default function PlatformPicker({
       const [svcRes, groupsRes] = await Promise.all([
         supabase
           .from('streaming_services')
-          .select('id, name, icon_url, color, category, pinned, featured')
+          .select('id, name, icon, icon_url, color, category, pinned, featured')
           // Só plataformas ativas: um rascunho de plataforma (novo fluxo
           // /admin/platforms/:id/new) não pode aparecer para o usuário.
           .eq('status', 'active')
@@ -124,6 +178,19 @@ export default function PlatformPicker({
       }));
   }, [visible, groupByCategory, categories]);
 
+  /* Categorias que realmente têm serviço carregado, na ordem pedida. */
+  const availableCategories = useMemo(() => {
+    const present = new Set(platforms.map((p) => p.category || '__outras__'));
+    return categories.filter((c) => present.has(c));
+  }, [platforms, categories]);
+
+  /* No modo cartões a categoria ativa filtra a grade; "Populares" mostra
+     tudo na ordem de relevância que veio do banco. */
+  const cards = useMemo(() => {
+    if (activeCategory === 'all') return visible;
+    return visible.filter((p) => (p.category || '__outras__') === activeCategory);
+  }, [visible, activeCategory]);
+
   const isNone = value.includes(NONE);
 
   const toggle = (platformId) => {
@@ -160,6 +227,26 @@ export default function PlatformPicker({
     );
   };
 
+  const renderCard = (p) => {
+    const selected = isNone ? false : value.includes(String(p.id));
+    return (
+      <button
+        key={p.id}
+        type="button"
+        className={`platform-card ${selected ? 'selected' : ''}`}
+        aria-pressed={selected}
+        onClick={() => toggle(String(p.id))}
+      >
+        <span className="platform-card-check">{selected && <Check size={12} />}</span>
+        {/* Imagem da plataforma quando existe; depois o emoji/símbolo do
+            catálogo; por último a inicial, para nenhum cartão ficar vazio. */}
+        <CardLogo platform={p} />
+        <span className="platform-card-name">{p.name}</span>
+        <span className="platform-card-cat">{categoryLabel(p.category)}</span>
+      </button>
+    );
+  };
+
   const noneButton = showNoneOption ? (
     <button
       type="button"
@@ -176,7 +263,49 @@ export default function PlatformPicker({
     <div className="platform-picker">
       {helper && <p className="platform-picker-helper">{helper}</p>}
 
-      {searchable && (
+      {cardGrid && (
+        <div className="platform-picker-toolbar">
+          <div className="platform-picker-chips" aria-label="Categorias">
+            <button
+              type="button"
+              aria-pressed={activeCategory === 'all'}
+              className={`platform-chip ${activeCategory === 'all' ? 'selected' : ''}`}
+              onClick={() => setActiveCategory('all')}
+            >
+              Populares
+            </button>
+            {availableCategories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={activeCategory === c}
+                className={`platform-chip ${activeCategory === c ? 'selected' : ''}`}
+                onClick={() => setActiveCategory(c)}
+              >
+                {chipLabel(c)}
+              </button>
+            ))}
+          </div>
+
+          <div className="platform-picker-search platform-picker-search--compact">
+            <Search size={15} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar"
+              aria-label="Buscar serviço"
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!cardGrid && searchable && (
         <div className="platform-picker-search">
           <Search size={15} />
           <input
@@ -201,6 +330,11 @@ export default function PlatformPicker({
       ) : visible.length === 0 ? (
         <div className="platform-picker-loading">
           Nenhum serviço encontrado para “{search.trim()}”.
+        </div>
+      ) : cardGrid ? (
+        <div className="platform-picker-cards">
+          {cards.map(renderCard)}
+          {noneButton}
         </div>
       ) : groupByCategory ? (
         <div className="platform-picker-groups">

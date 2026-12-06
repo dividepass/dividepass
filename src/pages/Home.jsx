@@ -23,6 +23,7 @@ import {
   PlusCircle,
   User,
   Plus,
+  LogIn,
 } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 import ServicesCarousel from '../components/ServicesCarousel';
@@ -687,11 +688,28 @@ export default function Home() {
                   );
                 })}
               </div>
+              {/* Duas versões da mesma frase: a completa no desktop e a
+                  compacta no celular, onde a lateral é curta e o texto
+                  quebrava para a segunda linha. O CSS decide qual aparece. */}
               <span className="hero-proof-text">
                 {monthCount > 0 ? (
-                  <><strong>{monthCount} {monthCount === 1 ? 'pessoa entrou' : 'pessoas entraram'}</strong> neste mês</>
+                  <>
+                    <span className="hero-proof-full">
+                      <strong>{monthCount} {monthCount === 1 ? 'pessoa entrou' : 'pessoas entraram'}</strong> neste mês
+                    </span>
+                    <span className="hero-proof-compact">
+                      <strong>{monthCount} {monthCount === 1 ? 'entrou' : 'entraram'}</strong> neste mês
+                    </span>
+                  </>
                 ) : (
-                  <><strong>Gente real</strong> já divide assinaturas aqui com você</>
+                  <>
+                    <span className="hero-proof-full">
+                      <strong>Gente real</strong> já divide assinaturas aqui com você
+                    </span>
+                    <span className="hero-proof-compact">
+                      <strong>Gente real</strong> já divide aqui
+                    </span>
+                  </>
                 )}
               </span>
             </div>
@@ -708,11 +726,22 @@ export default function Home() {
             parte e receba o acesso na hora. Sem mensalidade escondida, sem surpresa.
           </p>
 
+          {/* Duas portas de entrada no mesmo lugar: quem ainda não tem conta
+              cria, quem já tem entra. O "Entrar" é secundário no visual, mas
+              fica do lado do CTA principal (embaixo, no celular) para não
+              sumir atrás do menu. */}
           <div className="hero-buttons">
-            <Link to="/register" className="btn btn-primary btn-lg btn-hero">
-              Criar conta grátis agora!
-              <ArrowRight size={20} />
-            </Link>
+            <div className="hero-cta-row">
+              <Link to="/register" className="btn btn-primary btn-lg btn-hero">
+                Criar conta grátis agora!
+                <ArrowRight size={20} />
+              </Link>
+              <Link to="/login" className="btn btn-lg btn-hero-login">
+                <LogIn size={18} />
+                Entrar
+              </Link>
+            </div>
+
             <a
               href={whatsappVipUrl}
               target="_blank"
