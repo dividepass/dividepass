@@ -1,0 +1,289 @@
+/* ==========================================================================
+   Meus grupos �?" resumo da home
+   --------------------------------------------------------------------------
+   Fileira única por grupo: logo, nome, situação, valor e UMA ação. No
+   celular a ação desce para a linha de baixo; no desktop fica à direita.
+   ========================================================================== */
+
+.mgs {
+  margin-bottom: 1.75rem;
+}
+
+.mgs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.mgs-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--secondary);
+}
+
+.mgs-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.mgs-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mgs-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.mgs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.mgs-tab.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.mgs-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-size: 0.7rem;
+}
+
+.mgs-tab.active .mgs-tab-count {
+  background: var(--primary);
+  color: #fff;
+}
+
+.mgs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.mgs-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "logo info right"
+    "logo actions actions";
+  gap: 0.35rem 0.65rem;
+  align-items: center;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.mgs-logo {
+  grid-area: logo;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 800;
+}
+
+.mgs-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mgs-info {
+  grid-area: info;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mgs-info strong {
+  font-size: 0.92rem;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mgs-group {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mgs-right {
+  grid-area: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+}
+
+.mgs-badge {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.mgs-badge.is-ativos {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success);
+}
+
+.mgs-badge.is-pendentes {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warning);
+}
+
+.mgs-badge.is-encerrados {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+}
+
+.mgs-price {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.mgs-price small {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.mgs-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.mgs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.38rem 0.65rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-main);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mgs-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.mgs-btn-renew {
+  border-color: transparent;
+  background: var(--action);
+  color: #fff;
+}
+
+.mgs-btn-renew:hover {
+  background: var(--action-light);
+  color: #fff;
+}
+
+.mgs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+}
+
+.mgs-empty p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.mgs-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-xs);
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mgs-empty-line {
+  margin: 0;
+  padding: 0.9rem 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.mgs-more {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+@media (min-width: 720px) {
+  .mgs-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto auto;
+    grid-template-areas: "logo info right actions";
+    gap: 0.65rem;
+    padding: 0.65rem 0.9rem;
+  }
+
+  .mgs-actions {
+    justify-content: flex-end;
+  }
+}

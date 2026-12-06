@@ -285,7 +285,7 @@ function AdminLayout() {
         </div>
       </aside>
 
-      <main className="admin-content">
+      <main className="admin-content" data-scroll-container>
         {/* Trilha de contexto + sub-navegação da seção. Vale para todas as
             22 páginas, sem precisar editar uma por uma. */}
         <div className="admin-context-bar">

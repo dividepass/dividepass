@@ -8,6 +8,7 @@ import {
   ChevronDown, ChevronLeft,
   LayoutDashboard, Search, Users, Key, Package, CreditCard, Wallet, CreditCardIcon,
   History, Headphones, Gift, Star, Shield, ShieldCheck, Sun, Moon, LogOut, Menu, User as UserIcon,
+  Receipt,
   Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { APP_VERSION } from '../../lib/version';
 import logoImg from '../../assets/logo.png';
 import PwaInstallGate from '../../components/PwaInstallGate';
 import PushNotificationGate from '../../components/PushNotificationGate';
+import '../../styles/bottom-nav.css';
 
 /**
  * Shell do area logada do usuario.
@@ -362,7 +364,7 @@ function UserLayout() {
           O corte é em 850px: abaixo disso a navegação vira gaveta (o botão
           ☰ do topo) e a barra lateral some — em 768–850px ainda era desktop
           e a tela ficava apertada. */}
-      <header className="fixed inset-x-2 top-2 z-40 grid grid-cols-[42px_1fr_42px] items-center gap-2 rounded-2xl border border-border bg-card/90 px-1.5 py-1.5 shadow-lg backdrop-blur-xl min-[851px]:hidden">
+      <header className="fixed inset-x-2 top-2 z-40 grid grid-cols-[42px_1fr_auto] items-center gap-2 rounded-2xl border border-border bg-card/90 px-1.5 py-1.5 shadow-lg backdrop-blur-xl min-[851px]:hidden">
         <Button
           variant="ghost"
           size="icon"
@@ -380,7 +382,19 @@ function UserLayout() {
           </span>
         </Link>
 
-        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <div className="flex items-center justify-end gap-1">
+          {/* Acesso às credenciais sempre à mão: é a funcionalidade mais
+              importante do app e não pode ficar escondida em menu. */}
+          <Link
+            to="/dashboard/credentials"
+            className="dp-focus-ring flex items-center gap-1 rounded-full border border-border bg-surface/70 px-2.5 py-1.5 text-[11px] font-bold text-foreground transition-colors hover:border-primary hover:text-primary"
+            aria-label="Minhas credenciais"
+          >
+            <Key size={15} aria-hidden="true" />
+            <span className="max-[380px]:hidden">Credenciais</span>
+          </Link>
+
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Abrir menu" className="rounded-full">
               <Menu size={22} />
@@ -409,6 +423,7 @@ function UserLayout() {
             <NavContent {...navProps} onNavigate={closeMenu} indicatorId="dp-nav-indicator-mobile" />
           </SheetContent>
         </Sheet>
+        </div>
       </header>
 
       {/* Sidebar fixa no desktop (a partir de 851px) */}
@@ -430,7 +445,7 @@ function UserLayout() {
         <NavContent {...navProps} onNavigate={closeMenu} indicatorId="dp-nav-indicator-desktop" />
       </aside>
 
-      <main className="main-content min-w-0 flex-1 px-3 pb-10 pt-20 min-[851px]:h-screen min-[851px]:overflow-y-auto min-[851px]:overflow-x-hidden min-[851px]:px-10 min-[851px]:pt-10">
+      <main className="main-content min-w-0 flex-1 px-3 pb-28 pt-20 min-[851px]:h-screen min-[851px]:overflow-y-auto min-[851px]:overflow-x-hidden min-[851px]:px-10 min-[851px]:pb-10 min-[851px]:pt-10" data-scroll-container>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -443,6 +458,35 @@ function UserLayout() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Barra inferior no mobile: as quatro áreas que a pessoa mais usa.
+          No checkout ela some para não tirar a pessoa do meio do pagamento. */}
+      {!location.pathname.startsWith('/dashboard/checkout') && (
+        <nav className="dp-bottom-nav min-[851px]:hidden" aria-label="Navegação principal">
+          {[
+            { to: '/dashboard', label: 'Início', Icon: LayoutDashboard },
+            { to: '/dashboard/catalog', label: 'Explorar', Icon: Search },
+            { to: '/dashboard/billing', label: 'Faturas', Icon: Receipt },
+            { to: '/dashboard/credentials', label: 'Acesso', Icon: Key },
+            { to: '/dashboard/profile', label: 'Perfil', Icon: UserIcon },
+          ].map(({ to, label, Icon }) => {
+            const active = to === '/dashboard'
+              ? location.pathname === to
+              : location.pathname.startsWith(to);
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={`dp-bottom-nav-item ${active ? 'active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon size={22} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Aviso de versão nova — some depois de atualizar. */}
       {novaVersao && (

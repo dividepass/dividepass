@@ -57,7 +57,14 @@ function Wallet() {
           setBalance(parseFloat(balanceRes.data.balance) || 0);
         }
 
-        const txData = transactionsRes.data || [];
+        /* Taxa de adesão é receita da plataforma: ela nunca aparece na
+           carteira do cliente. Créditos antigos (de antes da regra "só
+           assinatura líquida") continuam no banco para auditoria, mas ficam
+           fora da lista e dos totais. */
+        const isEntranceFee = (tx) =>
+          /taxa de ades[aã]o|entrance fee/i.test(tx?.description || '');
+
+        const txData = (transactionsRes.data || []).filter((tx) => !isEntranceFee(tx));
         setTransactions(txData);
 
         // "Total recebido" conta só o que JÁ FOI LIBERADO (créditos concluídos).

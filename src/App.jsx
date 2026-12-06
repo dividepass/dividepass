@@ -87,6 +87,7 @@ import PulseOrderDetail from './pages/admin/PulseOrderDetail';
 
 // Pesquisa (public)
 import Pesquisa from './pages/user/Pesquisa';
+import ScrollToTop from './components/ScrollToTop';
 
 import './App.css';
 
@@ -100,6 +101,8 @@ function App() {
     <AuthProvider>
       <AppDataProvider>
         <Router>
+          {/* Toda troca de rota começa no topo da página. */}
+          <ScrollToTop />
           {/* TooltipProvider: exigido pelo Radix Tooltip (delay 0 para
               resposta imediata). */}
           <TooltipProvider>

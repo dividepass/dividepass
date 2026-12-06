@@ -8,6 +8,9 @@ import { supabase } from '../../lib/supabase';
 import { saveAvatar } from '../../lib/uploadAvatar';
 import ServicesCarousel from '../../components/ServicesCarousel';
 import SubscriptionsCarousel from '../../components/SubscriptionsCarousel';
+import ActiveGroupsCard from '../../components/ActiveGroupsCard';
+import MyGroupsSummary from '../../components/MyGroupsSummary';
+import QuickShortcuts from '../../components/QuickShortcuts';
 import RecommendedServices from '../../components/RecommendedServices';
 import OpportunitiesSection from '../../components/OpportunitiesSection';
 import InterestPollCard from '../../components/InterestPollCard';
@@ -19,7 +22,6 @@ import DashboardHero from '../../components/DashboardHero';
 import TopSellingServices from '../../components/TopSellingServices';
 import RecentSubscribers from '../../components/RecentSubscribers';
 import StorefrontRows from '../../components/StorefrontRows';
-import QuickShortcuts from '../../components/QuickShortcuts';
 import { isSubscriptionVisible } from '../../lib/subscriptionAccess';
 import { pendingPayments, dueLabel } from '../../lib/pendingPayments';
 import { useEngagement } from '../../hooks/useEngagement';
@@ -27,6 +29,7 @@ import { CATEGORIAS as CATEGORIAS_CATALOG } from '../../lib/categorias';
 import { useWhatsappVipUrl } from '../../hooks/useWhatsappVipUrl';
 import { calculateUserSavings, getSavingsSummary, getAdminAlerts, fmtPercentage } from '../../utils/savingsService';
 import './UserDashboard.css';
+import './HomeSections.css';
 
 // Formatador BRL local (evita import de savings.js que causa TDZ error)
 function fmtBRL(value) {
@@ -183,6 +186,11 @@ function UserDashboard() {
   // Popup de feedback livre
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
+  /* O resto da home (vitrine, ranking, oportunidades, enquetes, prompts...)
+     fica atrás de "Ver mais para você": a primeira dobra mostra só o que a
+     pessoa precisa para agir. */
+  const [showMore, setShowMore] = useState(false);
+
   // paidPayments PRIMEIRO — usado por hasRealPayments e totalSaved
   const [paidPayments, setPaidPayments] = useState([]);
   const [paymentsLoaded, setPaymentsLoaded] = useState(false);
@@ -252,6 +260,14 @@ function UserDashboard() {
     const alvo = grupo?.slug || grupo?.id || sub?.group_id;
     if (!alvo) return;
     navigate(`/dashboard/checkout/${alvo}?renovacao=1`);
+  }, [navigate]);
+
+  /* Abre as credenciais do grupo da assinatura clicada no card do topo. */
+  const abrirCredenciais = useCallback((item) => {
+    const servico = item?.service?.slug || item?.service?.id || item?.service_id;
+    const grupo = item?.group?.id || item?.group_id;
+    if (!servico) return;
+    navigate(`/dashboard/credentials/${servico}${grupo ? `?group=${grupo}` : ''}`);
   }, [navigate]);
 
   // hasRealPayments depende de paidPayments
@@ -661,6 +677,26 @@ function UserDashboard() {
         />
       )}
 
+      {/* GRUPO ATIVO — o cartão que resume a assinatura de quem já é cliente:
+          serviço, valor, renovação e o caminho para as credenciais. */}
+      {hasActiveServices && (
+        <ActiveGroupsCard
+          items={activeServicesAll}
+          onOpen={abrirCredenciais}
+          onRenew={irParaRenovacao}
+        />
+      )}
+
+      {/* ATALHOS — as quatro ações do dia a dia, com nome escrito. */}
+      <QuickShortcuts />
+
+      {/* MEUS GRUPOS — resumo por situação (ativos / pendentes / encerrados). */}
+      <MyGroupsSummary
+        items={minhasAssinaturas}
+        onOpenCredentials={abrirCredenciais}
+        onRenew={irParaRenovacao}
+      />
+
       <div className="dashboard-vip-row">
         <a
           className="whatsapp-vip-chip"
@@ -674,24 +710,74 @@ function UserDashboard() {
         </a>
       </div>
 
-      {/* ATALHOS — as quatro telas que a pessoa mais usa (catálogo,
-          credenciais, assinaturas e perfil), logo abaixo do Grupo VIP.
-          Mesmo desenho dos tópicos, para não parecer um bloco diferente. */}
-      <QuickShortcuts />
+      {/* CATEGORIAS — navegação curta para o catálogo já filtrado. */}
+      <section className="home-categories" aria-label="Categorias">
+        <div className="home-section-head">
+          <h2>Categorias</h2>
+          <Link to="/dashboard/catalog" className="home-section-link">
+            Ver todas <ArrowRight size={14} />
+          </Link>
+        </div>
+        <div className="home-categories-track">
+          {CATEGORIES.filter((c) => c.key !== 'all').map((cat) => {
+            const Icon = cat.Icon;
+            return (
+              <Link
+                key={cat.key}
+                to={`/dashboard/catalog?categoria=${cat.key}`}
+                className="home-category-pill"
+              >
+                <span className="home-category-icon">
+                  {Icon ? <Icon size={20} strokeWidth={2.1} aria-hidden /> : cat.icon}
+                </span>
+                <span>{cat.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
 
-      {/* Vitrine no estilo app de comida (só no celular): tópicos em ícones
-          redondos, banner arrastável, mais populares e melhores ofertas em
-          cards quadrados. No desktop a home larga continua como está. */}
-      <StorefrontRows
-        services={streamingServices}
-        groups={groups}
-        topics={CATEGORIES.filter((c) => c.key !== 'all')}
-      />
+      {/* GRUPOS EM DESTAQUE — o carrossel de serviços com grupos abertos. */}
+      {groups.length > 0 && (
+        <section className="home-featured" aria-label="Grupos em destaque">
+          <div className="home-section-head">
+            <h2>Grupos em destaque</h2>
+            <Link to="/dashboard/catalog" className="home-section-link">
+              Ver todos <ArrowRight size={14} />
+            </Link>
+          </div>
+          <ServicesCarousel services={streamingServices} groups={groups} basePath="/dashboard/catalog/" />
+        </section>
+      )}
 
       {/* Chamada para criar grupo — aparece para quem disse no onboarding que
           quer criar um grupo e ainda não tem nenhum grupo seu. O card some
           sozinho assim que o primeiro grupo é criado. */}
       <CreateGroupCta />
+
+      {/* Daqui para baixo é o resto da home: vitrine, ranking, oportunidades,
+          enquetes e prompts de perfil. Fica recolhido para a primeira dobra
+          mostrar só o essencial. */}
+      <button
+        type="button"
+        className={`home-more-toggle ${showMore ? 'open' : ''}`}
+        onClick={() => setShowMore((v) => !v)}
+        aria-expanded={showMore}
+      >
+        {showMore ? 'Mostrar menos' : 'Ver mais para você'}
+        <ChevronDown size={16} />
+      </button>
+
+      {showMore && (
+        <>
+          {/* Vitrine no estilo app de comida (só no celular): tópicos em ícones
+              redondos, banner arrastável, mais populares e melhores ofertas em
+              cards quadrados. No desktop a home larga continua como está. */}
+          <StorefrontRows
+            services={streamingServices}
+            groups={groups}
+            topics={CATEGORIES.filter((c) => c.key !== 'all')}
+          />
 
       {/* Minhas Assinaturas — primeiro, com scroll horizontal automático */}
       {hasActiveServices && (
@@ -1096,6 +1182,9 @@ function UserDashboard() {
             </label>
           </div>
         </section>
+      )}
+
+        </>
       )}
 
       {/* Popup de feedback */}

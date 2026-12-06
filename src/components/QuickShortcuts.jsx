@@ -1,50 +1,50 @@
 import { Link } from 'react-router-dom';
-import { LayoutGrid, KeyRound, Wallet, UserRound } from 'lucide-react';
+import { Compass, Users, PlusCircle, KeyRound } from 'lucide-react';
 import './dashboard-insights.css';
 
 /**
- * ATALHOS — as quatro telas que a pessoa mais usa, na cara do gol.
+ * ATALHOS — as quatro ações que resolvem o dia a dia no DividePass.
  *
- * Mesmo desenho dos tópicos (ícone redondo + nome embaixo), então não
- * parece um bloco diferente no meio da home: é só mais uma fileira de
- * atalhos, na primeira coisa que se vê ao abrir o app.
+ * A ordem segue a prioridade do produto: primeiro descobrir grupos, depois
+ * os meus, criar um novo e, por fim, as credenciais. Todos têm nome escrito
+ * embaixo do ícone: nada de ícone sozinho.
  *
  * Rotas conferidas no App.jsx:
- *   /dashboard/catalog     — o catálogo com todas as plataformas
- *   /dashboard/credentials — as credenciais dos grupos
- *   /dashboard/billing     — as assinaturas e cobranças
- *   /dashboard/profile     — o perfil da pessoa
+ *   /dashboard/catalog           -> Explorar grupos
+ *   /dashboard/my-groups         -> Meus grupos (os que eu criei)
+ *   /dashboard/my-groups/create  -> Criar grupo
+ *   /dashboard/credentials       -> Minhas credenciais
  */
 const ATALHOS = [
   {
-    label: 'Catálogo',
+    label: 'Explorar grupos',
     to: '/dashboard/catalog',
-    Icon: LayoutGrid,
-    cor: '#4F46E5',
+    Icon: Compass,
+    cor: '#733AEF',
+  },
+  {
+    label: 'Meus grupos',
+    to: '/dashboard/my-groups',
+    Icon: Users,
+    cor: '#087EF6',
+  },
+  {
+    label: 'Criar grupo',
+    to: '/dashboard/my-groups/create',
+    Icon: PlusCircle,
+    cor: '#10B981',
   },
   {
     label: 'Credenciais',
     to: '/dashboard/credentials',
     Icon: KeyRound,
-    cor: '#0EA5E9',
-  },
-  {
-    label: 'Assinaturas',
-    to: '/dashboard/billing',
-    Icon: Wallet,
-    cor: '#10B981',
-  },
-  {
-    label: 'Perfil',
-    to: '/dashboard/profile',
-    Icon: UserRound,
-    cor: '#F59E0B',
+    cor: '#FA6F0B',
   },
 ];
 
 export default function QuickShortcuts() {
   return (
-    <section className="quick-shortcuts" aria-label="Atalhos">
+    <section className="quick-shortcuts" aria-label="Atalhos principais">
       <div className="quick-shortcuts-track">
         {ATALHOS.map(({ label, to, Icon, cor }) => (
           <Link key={to} to={to} className="quick-card">
