@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Settings, Trash2, Globe, X, AlertTriangle, Loader2, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { useAppDataContext } from '../../contexts/AppDataContext';
 import { supabase } from '../../lib/supabase';
 import GroupTags from '../../components/GroupTags';
+import MyGroupsSummary from '../../components/MyGroupsSummary';
 import { grupoDesativado, grupoEsgotado, grupoIndisponivel, statusGrupoLabel } from '../../lib/groupEstado';
 import './MyGroups.css';
 
@@ -40,11 +42,32 @@ function DeleteGroupModal({ groupName, onConfirm, onCancel, loading, error }) {
 
 function MyGroups() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const { getActiveServices } = useAppDataContext();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  /* Grupos em que a pessoa ESTÁ DENTRO (assinaturas ativas). Em cima ficam
+     só os grupos que ELA criou — os dois sentidos de "meus grupos" moram na
+     mesma página, um embaixo do outro. */
+  const assinaturas = getActiveServices();
+
+  const abrirCredenciais = (item) => {
+    const servico = item?.service?.slug || item?.service?.id || item?.service_id;
+    const grupo = item?.group?.id || item?.group_id;
+    if (!servico) return;
+    navigate(`/dashboard/credentials/${servico}${grupo ? `?group=${grupo}` : ''}`);
+  };
+
+  const irParaRenovacao = (item) => {
+    const grupo = item?.group;
+    const alvo = grupo?.slug || grupo?.id || item?.group_id;
+    if (!alvo) return;
+    navigate(`/dashboard/checkout/${alvo}?renovacao=1`);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -225,6 +248,21 @@ function MyGroups() {
             );
           })}
         </div>
+      )}
+
+      {/* MEUS GRUPOS ATIVOS — os grupos em que a pessoa já está dentro.
+          Fica embaixo dos grupos criados por ela, com o caminho direto para
+          as credenciais de cada assinatura. */}
+      {assinaturas.length > 0 && (
+        <MyGroupsSummary
+          items={assinaturas}
+          onOpenCredentials={abrirCredenciais}
+          onRenew={irParaRenovacao}
+          limit={10}
+          title="Meus grupos ativos"
+          linkTo="/dashboard/credentials"
+          linkLabel="Ver credenciais"
+        />
       )}
 
       {deleteTarget && (

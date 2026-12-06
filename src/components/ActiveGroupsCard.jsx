@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, KeyRound, RefreshCw } from 'lucide-react';
+import { ArrowRight, CreditCard, KeyRound, RefreshCw } from 'lucide-react';
 import {
-  ACCESS_OVERDUE,
   needsRenewalReminder,
-  subscriptionAccessLabel,
-  subscriptionAccessState,
+  sortSubscriptionsByUrgency,
+  subscriptionCardStatus,
+  subscriptionCardStatusLabel,
   subscriptionRenewalDate,
 } from '../lib/subscriptionAccess';
 import { fmtBRL } from '../lib/dashboardInsights';
@@ -47,16 +47,19 @@ export default function ActiveGroupsCard({ items = [], onOpen, onRenew }) {
       </div>
 
       <div className="home-active-track">
-        {items.map((item) => {
+        {sortSubscriptionsByUrgency(items).map((item) => {
           const { service, group } = item;
-          const overdue = subscriptionAccessState(item) === ACCESS_OVERDUE;
+          const status = subscriptionCardStatus(item);
+          const statusLabel = subscriptionCardStatusLabel(item);
+          const overdue = status === 'overdue';
+          const expiring = status === 'expiring';
           const reminder = needsRenewalReminder(item);
           const renewal = fmtRenewal(subscriptionRenewalDate(item));
 
           return (
             <article
               key={item.id}
-              className={`home-active-card ${overdue ? 'is-overdue' : ''}`}
+              className={`home-active-card ${overdue ? 'is-overdue' : expiring ? 'is-expiring' : ''}`}
             >
               <div className="home-active-card-top">
                 <span
@@ -75,9 +78,9 @@ export default function ActiveGroupsCard({ items = [], onOpen, onRenew }) {
                   {group?.name && <span className="home-active-group">{group.name}</span>}
                 </div>
 
-                <span className={`home-active-badge ${overdue ? 'is-overdue' : ''}`}>
+                <span className={`home-active-badge is-${status}`}>
                   <span className="home-active-dot" />
-                  {subscriptionAccessLabel(item)}
+                  {statusLabel}
                 </span>
               </div>
 
@@ -88,25 +91,38 @@ export default function ActiveGroupsCard({ items = [], onOpen, onRenew }) {
                 {renewal && <span className="home-active-renewal">Renovação: {renewal}</span>}
               </div>
 
-              <div className={`home-active-actions ${reminder ? 'is-compact' : ''}`}>
-                <button
-                  type="button"
-                  className="home-active-cta"
-                  onClick={() => onOpen?.(item)}
-                >
-                  <KeyRound size={16} />
-                  {/* Com o botão Renovar na mesma linha, o texto longo
-                      quebrava em duas linhas. Compacta para "Credenciais". */}
-                  {reminder ? 'Credenciais' : 'Ver minhas credenciais'}
-                </button>
-                {reminder && (
+              <div className={`home-active-actions ${reminder && !overdue ? 'is-compact' : ''}`}>
+                {overdue ? (
                   <button
                     type="button"
-                    className="home-active-renew"
+                    className="home-active-cta is-pay"
                     onClick={() => onRenew?.(item)}
                   >
-                    <RefreshCw size={14} /> Renovar
+                    <CreditCard size={16} />
+                    Pagar agora
                   </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="home-active-cta"
+                      onClick={() => onOpen?.(item)}
+                    >
+                      <KeyRound size={16} />
+                      {/* Com o botão Renovar na mesma linha, o texto longo
+                          quebrava em duas linhas. Compacta para "Credenciais". */}
+                      {reminder ? 'Credenciais' : 'Ver minhas credenciais'}
+                    </button>
+                    {reminder && (
+                      <button
+                        type="button"
+                        className="home-active-renew"
+                        onClick={() => onRenew?.(item)}
+                      >
+                        <RefreshCw size={14} /> Renovar
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </article>

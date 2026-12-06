@@ -179,6 +179,43 @@
   color: var(--text-muted);
 }
 
+/* Tag do card: Vencida / Vencendo / Ativa / Pendente / Cancelada. */
+.mgs-badge.is-overdue {
+  background: rgba(239, 68, 68, 0.16);
+  color: #EF4444;
+}
+
+.mgs-badge.is-expiring {
+  background: rgba(245, 158, 11, 0.16);
+  color: #F59E0B;
+}
+
+.mgs-badge.is-active {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success);
+}
+
+.mgs-badge.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warning);
+}
+
+.mgs-badge.is-cancelled {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+}
+
+/* Vencida: linha vermelha; Vencendo: linha âmbar. */
+.mgs-row.is-overdue {
+  border-color: #EF4444;
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.1), rgba(239, 68, 68, 0.02)), var(--surface);
+}
+
+.mgs-row.is-expiring {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.07), transparent 65%), var(--surface);
+}
+
 .mgs-price {
   font-size: 0.82rem;
   font-weight: 800;
@@ -228,6 +265,19 @@
 .mgs-btn-renew:hover {
   background: var(--action-light);
   color: #fff;
+}
+
+/* Vencida: ação principal é pagar, em vermelho. */
+.mgs-btn-pay {
+  border-color: transparent;
+  background: #EF4444;
+  color: #fff;
+}
+
+.mgs-btn-pay:hover {
+  background: #DC2626;
+  color: #fff;
+  border-color: transparent;
 }
 
 .mgs-empty {

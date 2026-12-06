@@ -6,7 +6,9 @@ import {
   ACCESS_CANCELLED,
   ACCESS_OVERDUE,
   ACCESS_PENDING,
-  subscriptionAccessLabel,
+  sortSubscriptionsByUrgency,
+  subscriptionCardStatus,
+  subscriptionCardStatusLabel,
   subscriptionAccessState,
 } from '../lib/subscriptionAccess';
 import { fmtBRL } from '../lib/dashboardInsights';
@@ -39,20 +41,27 @@ export default function MyGroupsSummary({
   onOpenCredentials,
   onRenew,
   limit = 3,
+  title = 'Minhas assinaturas',
+  linkTo = '/dashboard/billing',
+  linkLabel = 'Ver todos',
 }) {
   const porAba = useMemo(() => {
     const map = { ativos: [], pendentes: [], encerrados: [] };
     for (const item of items) map[estadoDoGrupo(item)].push(item);
     for (const key of Object.keys(map)) {
-      map[key].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+      // Vencida primeiro, depois Vencendo, depois em dia.
+      map[key] = sortSubscriptionsByUrgency(map[key]);
     }
     return map;
   }, [items]);
 
   /* A aba é derivada: até a pessoa escolher uma, abre a primeira que tem
-     conteúdo. Como as assinaturas chegam depois do primeiro render, não dá
-     para fixar a aba inicial no useState. */
-  const primeiraComConteudo = TABS.map((t) => t.id).find((id) => porAba[id].length) || 'ativos';
+     conteúdo. Se existe alguma VENCIDA, ela abre em "Pendentes" para o
+     problema aparecer antes de qualquer coisa. */
+  const temVencida = items.some((item) => subscriptionCardStatus(item) === 'overdue');
+  const primeiraComConteudo = (temVencida ? 'pendentes' : null)
+    || TABS.map((t) => t.id).find((id) => porAba[id].length)
+    || 'ativos';
   const [pickedTab, setPickedTab] = useState(null);
   const tab = pickedTab ?? primeiraComConteudo;
 
@@ -61,11 +70,11 @@ export default function MyGroupsSummary({
   const temAlgum = items.length > 0;
 
   return (
-    <section className="mgs" aria-label="Meus grupos">
+    <section className="mgs" aria-label="Minhas assinaturas">
       <div className="mgs-head">
-        <h2>Meus grupos</h2>
-        <Link to="/dashboard/billing" className="mgs-all">
-          Ver todos <ArrowRight size={14} />
+        <h2>{title}</h2>
+        <Link to={linkTo} className="mgs-all">
+          {linkLabel} <ArrowRight size={14} />
         </Link>
       </div>
 
@@ -102,11 +111,14 @@ export default function MyGroupsSummary({
           {visiveis.map((item) => {
             const { service, group } = item;
             const state = subscriptionAccessState(item);
+            const cardStatus = subscriptionCardStatus(item);
+            const statusLabel = subscriptionCardStatusLabel(item);
+            const overdue = cardStatus === 'overdue';
             const canOpen = state === ACCESS_ACTIVE;
             const canRenew = state === ACCESS_OVERDUE || state === ACCESS_PENDING;
 
             return (
-              <li key={item.id} className="mgs-row">
+              <li key={item.id} className={`mgs-row ${overdue ? 'is-overdue' : cardStatus === 'expiring' ? 'is-expiring' : ''}`}>
                 <span
                   className="mgs-logo"
                   style={{ backgroundColor: service?.color || 'var(--primary)' }}
@@ -124,8 +136,8 @@ export default function MyGroupsSummary({
                 </div>
 
                 <div className="mgs-right">
-                  <span className={`mgs-badge is-${estadoDoGrupo(item)}`}>
-                    {subscriptionAccessLabel(item)}
+                  <span className={`mgs-badge is-${cardStatus}`}>
+                    {statusLabel}
                   </span>
                   <span className="mgs-price">{fmtBRL(item.amount)}<small>/mês</small></span>
                 </div>
@@ -137,8 +149,12 @@ export default function MyGroupsSummary({
                     </button>
                   )}
                   {canRenew && (
-                    <button type="button" className="mgs-btn mgs-btn-renew" onClick={() => onRenew?.(item)}>
-                      <RefreshCw size={14} /> Renovar
+                    <button
+                      type="button"
+                      className={`mgs-btn ${overdue ? 'mgs-btn-pay' : 'mgs-btn-renew'}`}
+                      onClick={() => onRenew?.(item)}
+                    >
+                      <RefreshCw size={14} /> {overdue ? 'Pagar agora' : 'Renovar'}
                     </button>
                   )}
                   {state === ACCESS_CANCELLED && (

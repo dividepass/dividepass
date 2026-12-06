@@ -72,11 +72,19 @@
 }
 
 .home-active-card.is-overdue {
-  border-color: rgba(239, 68, 68, 0.4);
+  border-color: #EF4444;
   background:
-    radial-gradient(circle at top right, rgba(239, 68, 68, 0.14), transparent 42%),
+    linear-gradient(180deg, rgba(239, 68, 68, 0.16), rgba(239, 68, 68, 0.04)),
     var(--surface);
-  box-shadow: 0 16px 34px -26px rgba(239, 68, 68, 0.5);
+  box-shadow: 0 16px 34px -26px rgba(239, 68, 68, 0.65);
+}
+
+.home-active-card.is-expiring {
+  border-color: rgba(245, 158, 11, 0.55);
+  background:
+    radial-gradient(circle at top right, rgba(245, 158, 11, 0.14), transparent 42%),
+    var(--surface);
+  box-shadow: 0 16px 34px -26px rgba(245, 158, 11, 0.55);
 }
 
 @media (min-width: 851px) {
@@ -155,8 +163,28 @@
 }
 
 .home-active-badge.is-overdue {
-  background: rgba(239, 68, 68, 0.14);
-  color: var(--error);
+  background: rgba(239, 68, 68, 0.16);
+  color: #EF4444;
+}
+
+.home-active-badge.is-expiring {
+  background: rgba(245, 158, 11, 0.16);
+  color: #F59E0B;
+}
+
+.home-active-badge.is-active {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success);
+}
+
+.home-active-badge.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warning);
+}
+
+.home-active-badge.is-cancelled {
+  background: var(--surface-soft);
+  color: var(--text-muted);
 }
 
 .home-active-dot {
@@ -229,6 +257,19 @@
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary);
+}
+
+/* Vencida: a ação principal é pagar, em vermelho. */
+.home-active-cta.is-pay {
+  border-color: transparent;
+  background: #EF4444;
+  color: #fff;
+}
+
+.home-active-cta.is-pay:hover {
+  background: #DC2626;
+  border-color: transparent;
+  color: #fff;
 }
 
 .home-active-renew {
