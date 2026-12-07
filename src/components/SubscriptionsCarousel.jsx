@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CreditCard } from 'lucide-react';
 import {
-  ACCESS_OVERDUE,
   isSubscriptionVisible,
   needsRenewalReminder,
-  subscriptionAccessLabel,
-  subscriptionAccessState,
+  sortSubscriptionsByUrgency,
+  subscriptionCardStatus,
+  subscriptionCardStatusLabel,
 } from '../lib/subscriptionAccess';
 import RenewalReminderCard from './RenewalReminderCard';
 import './SubscriptionsCarousel.css';
@@ -23,7 +24,10 @@ export default function SubscriptionsCarousel({ items }) {
   const navigate = useNavigate();
 
   // Assinatura cancelada não entra no carrossel: o caminho dela é o histórico.
-  const visibleItems = (items || []).filter((item) => isSubscriptionVisible(item));
+  // A ordem prioriza o que precisa de ação: Vencida, Vencendo, Ativa.
+  const visibleItems = sortSubscriptionsByUrgency(
+    (items || []).filter((item) => isSubscriptionVisible(item))
+  );
 
   const totalPages = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
 
@@ -112,26 +116,38 @@ export default function SubscriptionsCarousel({ items }) {
                   const { service, group } = item;
                   // O estado vem do módulo compartilhado: a assinatura pode
                   // estar ativa no banco e ainda assim estar atrasada.
-                  const state = subscriptionAccessState(item);
-                  const label = subscriptionAccessLabel(item);
-                  const overdue = state === ACCESS_OVERDUE;
+                  const status = subscriptionCardStatus(item);
+                  const statusLabel = subscriptionCardStatusLabel(item);
+                  const overdue = status === 'overdue';
+                  const expiring = status === 'expiring';
                   const showReminder = needsRenewalReminder(item);
+
+                  // Vencida NÃO abre credenciais: o clique leva ao pagamento.
+                  const primaryAction = () => (
+                    overdue ? openRenewal(item) : openCredentials(service, group)
+                  );
 
                   return (
                     <div
                       key={group.id}
-                      className={`sac-card ${overdue ? 'is-overdue' : ''} ${showReminder ? 'has-reminder' : ''}`}
+                      className={`sac-card ${overdue ? 'is-overdue' : expiring ? 'is-expiring' : ''} ${showReminder ? 'has-reminder' : ''}`}
                       role="button"
                       tabIndex={0}
-                      onClick={() => openCredentials(service, group)}
+                      onClick={primaryAction}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          openCredentials(service, group);
+                          primaryAction();
                         }
                       }}
                       style={{ '--service-color': service.color }}
                     >
+                      {/* Tag de status SEMPRE no topo do card. */}
+                      <span className={`sac-card-status is-${status}`}>
+                        <span className="sac-card-dot" />
+                        {statusLabel}
+                      </span>
+
                       <div className="sac-card-logo" style={{ backgroundColor: service.color }}>
                         {service.icon_url ? (
                           <img src={service.icon_url} alt={service.name} />
@@ -140,17 +156,25 @@ export default function SubscriptionsCarousel({ items }) {
                         )}
                       </div>
                       <span className="sac-card-name">{service.fullName || service.name}</span>
-                      <span className={`sac-card-status ${overdue ? 'is-overdue' : ''}`}>
-                        <span className="sac-card-dot" />
-                        {label}
-                      </span>
-                      {showReminder && (
+
+                      {overdue ? (
+                        <button
+                          type="button"
+                          className="sac-card-pay"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openRenewal(item);
+                          }}
+                        >
+                          <CreditCard size={14} /> Pagar agora
+                        </button>
+                      ) : showReminder ? (
                         <RenewalReminderCard
                           subscription={item}
                           group={group}
                           onRenew={() => openRenewal(item)}
                         />
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}

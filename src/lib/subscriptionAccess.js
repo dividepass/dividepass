@@ -41,6 +41,9 @@ export const ACCESS_BLOCK_DAYS = 7;
 /** Dias antes do vencimento em que o card de renovação aparece. */
 export const RENEWAL_REMINDER_DAYS = 7;
 
+/** Dias antes do vencimento em que o card já conta como "Vencendo". */
+export const RENEWAL_URGENT_DAYS = 3;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -174,6 +177,67 @@ export function daysUntilRenewal(sub, now = Date.now()) {
   const diff = deadline - now;
   if (diff <= 0) return 0;
   return Math.ceil(diff / DAY_MS);
+}
+
+/**
+ * A renovação vence em até 3 dias? (ainda não venceu)
+ *
+ * É o "Vencendo" dos cards: chama atenção antes de virar "Vencida".
+ */
+export function isRenewalUrgent(sub, now = Date.now()) {
+  if (subscriptionAccessState(sub, now) !== ACCESS_ACTIVE) return false;
+  const days = daysUntilRenewal(sub, now);
+  return days !== null && days <= RENEWAL_URGENT_DAYS;
+}
+
+/**
+ * Status curto do card: 'overdue' | 'expiring' | 'active' | 'pending' |
+ * 'cancelled'.
+ */
+export function subscriptionCardStatus(sub, now = Date.now()) {
+  const state = subscriptionAccessState(sub, now);
+  if (state === ACCESS_OVERDUE) return 'overdue';
+  if (state === ACCESS_CANCELLED) return 'cancelled';
+  if (state === ACCESS_PENDING) return 'pending';
+  return isRenewalUrgent(sub, now) ? 'expiring' : 'active';
+}
+
+/** Texto da tag do card: Vencida, Vencendo, Ativa, Pendente ou Cancelada. */
+export function subscriptionCardStatusLabel(sub, now = Date.now()) {
+  switch (subscriptionCardStatus(sub, now)) {
+    case 'overdue': return 'Vencida';
+    case 'expiring': return 'Vencendo';
+    case 'cancelled': return 'Cancelada';
+    case 'pending': return 'Pendente';
+    default: return 'Ativa';
+  }
+}
+
+/**
+ * Ordem dos cards: VENCIDA primeiro, depois VENCENDO (até 3 dias), depois
+ * em dia. Dentro do mesmo grupo, a renovação mais próxima vem antes.
+ *
+ * É o que garante que quem está devendo apareça antes de quem está em dia,
+ * mesmo que a assinatura atrasada seja mais antiga na lista.
+ */
+export function sortSubscriptionsByUrgency(items, now = Date.now()) {
+  const rank = (sub) => {
+    switch (subscriptionCardStatus(sub, now)) {
+      case 'overdue': return 0;
+      case 'expiring': return 1;
+      case 'active': return 2;
+      default: return 3;
+    }
+  };
+
+  return [...(items || [])].sort((a, b) => {
+    const byRank = rank(a) - rank(b);
+    if (byRank !== 0) return byRank;
+
+    const da = renewalDeadline(a);
+    const db = renewalDeadline(b);
+    return (da ?? Number.MAX_SAFE_INTEGER) - (db ?? Number.MAX_SAFE_INTEGER);
+  });
 }
 
 /**

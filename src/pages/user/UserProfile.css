@@ -492,6 +492,42 @@
   flex-wrap: wrap;
 }
 
+/* Sair da conta: card neutro logo abaixo da zona de perigo. */
+.profile-logout-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.profile-logout-zone h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-main);
+  font-size: 1rem;
+  margin: 0 0 0.3rem;
+}
+
+.profile-logout-zone p {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.profile-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
 .btn-danger {
   display: inline-flex;
   align-items: center;

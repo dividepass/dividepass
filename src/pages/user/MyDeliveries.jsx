@@ -23,12 +23,49 @@ import './MyDeliveries.css';
 
 const EDGE_ENTREGA = 'pulse-entrega';
 
+function statusDaResposta(resposta) {
+  return resposta.error?.context?.status ?? resposta.response?.status ?? 0;
+}
+
+/** Lê o `{ ok:false, erro }` que a edge devolve em vez do texto genérico do supabase-js. */
+async function detalheDoErro(resposta) {
+  const contexto = resposta.error?.context;
+  if (contexto && typeof contexto.clone === 'function') {
+    try {
+      const corpo = await contexto.clone().json();
+      return corpo?.erro || corpo?.error || corpo?.message || '';
+    } catch {
+      // Corpo não é JSON: cai na mensagem padrão abaixo.
+    }
+  }
+  return resposta.error?.message || '';
+}
+
 async function carregarEntregas() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Sessão expirada. Entre novamente.');
 
-  const resposta = await supabase.functions.invoke(EDGE_ENTREGA, { body: {} });
-  if (resposta.error) throw new Error(resposta.error.message || 'Falha ao carregar.');
+  let resposta = await supabase.functions.invoke(EDGE_ENTREGA, { body: {} });
+
+  // Token vencido/revogado: tenta renovar uma vez antes de desistir.
+  if (resposta.error && statusDaResposta(resposta) === 401) {
+    const { data, error } = await supabase.auth.refreshSession();
+    if (!error && data.session) {
+      resposta = await supabase.functions.invoke(EDGE_ENTREGA, { body: {} });
+    }
+  }
+
+  if (resposta.error) {
+    if (statusDaResposta(resposta) === 401) {
+      // A sessão local existe, mas o servidor já não a reconhece (logout em
+      // outra aba/dispositivo). Limpa o resto e o ProtectedRoute leva ao login.
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('Sua sessão expirou. Entre novamente para ver suas entregas.');
+    }
+    const detalhe = await detalheDoErro(resposta);
+    throw new Error(detalhe || 'Falha ao carregar suas entregas.');
+  }
+
   return resposta.data || {};
 }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useGatewayPorMetodo } from '../../hooks/useGatewayPorMetodo';
 import { supabase } from '../../lib/supabase';
@@ -10,19 +11,21 @@ import {
   isAccessBlocked,
   isSubscriptionVisible,
   needsRenewalReminder,
-  subscriptionAccessLabel,
+  sortSubscriptionsByUrgency,
   subscriptionAccessState,
+  subscriptionCardStatus,
+  subscriptionCardStatusLabel,
   subscriptionRenewalDate,
 } from '../../lib/subscriptionAccess';
 import { formatDateBR } from '../../lib/dateFormat';
 import RenewalReminderCard from '../../components/RenewalReminderCard';
-import SubscriptionRenewalModal from '../../components/SubscriptionRenewalModal';
 import { X, Calendar, CreditCard, CheckCircle, Clock, AlertCircle, Receipt, QrCode, Copy, Loader2, Shield, Wallet } from 'lucide-react';
 import './Billing.css';
 
 function Billing() {
   const { user } = useAuth();
-  const { activeSubscriptions, loading: appLoading, refresh } = useAppDataContext();
+  const { activeSubscriptions, loading: appLoading } = useAppDataContext();
+  const navigate = useNavigate();
 
   // Definidos fora do componente: evita depender de identificador recriado a cada render
   const GATEWAYS_WITH_PIX = ['iopay', 'pagarme', 'asaas', 'stripe', 'woovi'];
@@ -32,9 +35,6 @@ function Billing() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
-
-  // Popup de renovação (checkout em modal).
-  const [renewalTarget, setRenewalTarget] = useState(null);
 
   // Modal de escolha de método de pagamento
   const [payTarget, setPayTarget] = useState(null);
@@ -189,11 +189,13 @@ function Billing() {
     return map;
   }, [invoices]);
 
-  // Renovar abre o POPUP de checkout direto na tela de faturas: a pessoa
-  // escolhe ciclo, método, cupom e paga sem sair da página.
+  // Renovar sai da tela de faturas e abre o CHECKOUT em página cheia
+  // (`?renovacao=1`). Popup no fim da página ninguém achava.
   const openRenewal = (sub) => {
-    if (!sub) return;
-    setRenewalTarget(sub);
+    const group = sub?.group;
+    const alvo = group?.slug || group?.id || sub?.group_id;
+    if (!alvo) return;
+    navigate(`/dashboard/checkout/${alvo}?renovacao=1`);
   };
 
   // Cartões são carregados sob demanda, ao abrir o modal de pagamento
@@ -356,8 +358,9 @@ function Billing() {
 
   // Canceladas saem de "Assinaturas Ativas": o caminho delas é o histórico.
   // Atrasada continua aqui — o grupo fica visível e a renovação em aberto.
+  // A ordem prioriza o que precisa de ação: Vencida, Vencendo, Ativa.
   const visibleSubscriptions = useMemo(
-    () => activeSubscriptions.filter(sub => isSubscriptionVisible(sub)),
+    () => sortSubscriptionsByUrgency(activeSubscriptions.filter(sub => isSubscriptionVisible(sub))),
     [activeSubscriptions]
   );
 
@@ -381,7 +384,8 @@ function Billing() {
                 // que fazia a mesma assinatura aparecer como "atrasada há
                 // meses" nas faturas e "ativa até dezembro" nas credenciais.
                 const accessState = subscriptionAccessState(sub);
-                const accessLabel = subscriptionAccessLabel(sub);
+                const cardStatus = subscriptionCardStatus(sub);
+                const cardStatusLabel = subscriptionCardStatusLabel(sub);
                 const isOverdue = accessState === ACCESS_OVERDUE;
                 const isPending = accessState === ACCESS_PENDING;
                 const blocked = isOverdue && isAccessBlocked(sub);
@@ -395,16 +399,18 @@ function Billing() {
                 const total = Number(sub.amount || 0);
                 const canPayInvoice = openInvoices.length > 0;
 
-                const accessBadgeClass = isOverdue
+                const accessBadgeClass = cardStatus === 'overdue'
                   ? 'atrasada'
-                  : isPending
+                  : cardStatus === 'expiring'
                     ? 'pendente'
-                    : 'ativa';
+                    : cardStatus === 'pending'
+                      ? 'pendente'
+                      : 'ativa';
 
                 return (
                   <div
                     key={sub.id}
-                    className={`billing-sub-card ${isOverdue ? 'billing-sub-card-overdue' : isPending ? 'billing-sub-card-pending' : ''}`}
+                    className={`billing-sub-card ${cardStatus === 'overdue' ? 'billing-sub-card-overdue' : cardStatus === 'expiring' ? 'billing-sub-card-expiring' : isPending ? 'billing-sub-card-pending' : ''}`}
                     style={{ '--service-color': sub.service?.color || '#4F46E5' }}
                   >
                     <div className="billing-sub-icon" style={{ backgroundColor: sub.service?.color || '#4F46E5' }}>
@@ -430,7 +436,7 @@ function Billing() {
                         Renovação <strong>{formatDate(renewalDate)}</strong>
                       </span>
                       <span className={`status-badge ${accessBadgeClass}`}>
-                        {accessLabel}
+                        {cardStatusLabel}
                       </span>
                     </div>
 
@@ -840,22 +846,6 @@ function Billing() {
             </div>
           </div>
         </div>
-      )}
-      {/* Checkout de renovação em popup (ciclo, cupom, PIX/cartão). */}
-      {renewalTarget && (
-        <SubscriptionRenewalModal
-          key={renewalTarget.id}
-          open
-          subscription={renewalTarget}
-          group={renewalTarget.group}
-          amount={Number(renewalTarget.amount || 0)}
-          onClose={() => setRenewalTarget(null)}
-          onPaid={() => {
-            setRenewalTarget(null);
-            fetchPayments();
-            refresh?.();
-          }}
-        />
       )}
     </div>
   );

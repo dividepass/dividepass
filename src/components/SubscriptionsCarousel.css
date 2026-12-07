@@ -76,30 +76,73 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
   font-size: 0.65rem;
   color: var(--success);
-  font-weight: 600;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.sac-card-status.is-expiring {
+  color: #F59E0B;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.sac-card-status.is-overdue {
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.sac-card-status.is-pending {
+  color: var(--warning);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.sac-card-status.is-cancelled {
+  color: var(--text-muted);
+  background: var(--surface-soft);
 }
 
 .sac-card-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--success);
+  background: currentColor;
   flex-shrink: 0;
 }
 
-/* Renovação vencida: o serviço continua listado, mas sem acesso. */
+/* Renovação vencida: card vermelho, sem acesso às credenciais. */
 .sac-card.is-overdue {
-  border-color: rgba(239, 68, 68, 0.45);
+  border-color: #EF4444;
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.12), rgba(239, 68, 68, 0.03)), var(--surface);
 }
 
-.sac-card-status.is-overdue {
-  color: #f87171;
+.sac-card.is-expiring {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), transparent 65%), var(--surface);
 }
 
-.sac-card-status.is-overdue .sac-card-dot {
-  background: #ef4444;
+.sac-card-pay {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: #EF4444;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sac-card-pay:hover {
+  background: #DC2626;
 }
 
 /* O card virou `div` (o aviso de renovação tem botão próprio e não pode

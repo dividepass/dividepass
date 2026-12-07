@@ -172,6 +172,16 @@
   background: #EAB308;
 }
 
+/* "Vencendo" (até 3 dias): borda âmbar, sem tirar o acesso. */
+.billing-sub-card-expiring {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), transparent 60%);
+}
+
+.billing-sub-card-expiring::before {
+  background: #F59E0B;
+}
+
 /* Assinatura VENCIDA: o cartão inteiro fica vermelho e a tag salta aos olhos. */
 .billing-sub-card-overdue {
   border-color: rgba(239, 68, 68, 0.55);

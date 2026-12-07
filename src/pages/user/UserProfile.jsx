@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Camera, Save, ArrowLeft, Trash2, AlertTriangle, Loader2, MessageCircle, Bell, BellOff, Copy, Check, Palette, X } from 'lucide-react';
+import { Camera, Save, ArrowLeft, Trash2, AlertTriangle, Loader2, MessageCircle, Bell, BellOff, Copy, Check, Palette, X, LogOut } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import { optimizeImage } from '../../lib/imageOptimizer';
@@ -12,7 +12,7 @@ import './UserProfile.css';
 
 export default function UserProfile() {
   const navigate = useNavigate();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, signOut } = useAuth();
   const fileInputRef = useRef(null);
   const { supported: pushSupported, permission: pushPermission, enabled: pushEnabled, loading: pushLoading, enablePush, disablePush } = usePushNotifications();
 
@@ -25,6 +25,7 @@ export default function UserProfile() {
   const [avatarUrl, setAvatarUrl] = useState(() => profile?.avatar_url || null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
   const [pendingPayments, setPendingPayments] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
@@ -246,6 +247,20 @@ export default function UserProfile() {
       setDeleteError(err.message);
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (!window.confirm('Deseja sair da sua conta neste dispositivo?')) return;
+
+    setLoggingOut(true);
+    try {
+      await signOut();
+      navigate('/login');
+    } catch (err) {
+      setMessage({ type: 'error', text: 'Não foi possível sair da conta: ' + err.message });
+    } finally {
+      setLoggingOut(false);
     }
   };
 
@@ -597,6 +612,22 @@ export default function UserProfile() {
             <MessageCircle size={16} /> Abrir Chamado ao Suporte
           </Link>
         </div>
+      </div>
+
+      <div className="profile-logout-zone">
+        <div>
+          <h3><LogOut size={18} /> Sair da conta</h3>
+          <p>Encerra a sessão neste dispositivo. Você pode entrar de novo quando quiser.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline profile-logout-btn"
+          onClick={handleLogout}
+          disabled={loggingOut}
+        >
+          {loggingOut ? <Loader2 size={16} className="spin" /> : <LogOut size={16} />}
+          {loggingOut ? 'Saindo...' : 'Sair da conta'}
+        </button>
       </div>
     </div>
   );
